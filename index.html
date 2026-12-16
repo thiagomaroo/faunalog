@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>FaunaLog — Diário de Avistamentos</title>
+  <meta name="description" content="Cadastre, organize e explore todos os animais que você avistou no dia a dia ou em viagens com fotos, mapa interativo e estatísticas." />
+
+  <!-- PWA / Android App -->
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#1b5e43" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0f1613" media="(prefers-color-scheme: dark)" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="FaunaLog" />
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png" />
+  <link rel="apple-touch-icon" href="assets/icon-192.png" />
+
+  <!-- Tipografia editorial + UI -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,400&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet para mapa interativo (com fallback offline automático em js/map.js) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Cabeçalho Principal -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand" id="brand-home" role="button" tabindex="0" aria-label="FaunaLog Início">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 28 28" fill="none">
+            <circle cx="14" cy="14" r="12.5" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 2" opacity="0.5"/>
+            <path d="M9.5 17.5C9.5 14.5 11.5 12.5 14 12.5C16.5 12.5 18.5 14.5 18.5 17.5C18.5 19.2 17 20.5 14 20.5C11 20.5 9.5 19.2 9.5 17.5Z" fill="currentColor"/>
+            <circle cx="8.5" cy="11.5" r="2.1" fill="currentColor"/>
+            <circle cx="12.2" cy="8.8" r="2.1" fill="currentColor"/>
+            <circle cx="16.3" cy="8.8" r="2.1" fill="currentColor"/>
+            <circle cx="19.8" cy="11.5" r="2.1" fill="currentColor"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">FaunaLog</span>
+          <span class="brand-sub">Diário de Avistamentos</span>
+        </div>
+      </div>
+
+      <nav class="main-nav" aria-label="Navegação principal">
+        <button class="nav-btn active" data-view="sightings">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>Avistamentos</span>
+        </button>
+        <button class="nav-btn" data-view="trips">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          <span>Álbuns</span>
+        </button>
+        <button class="nav-btn" data-view="map">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+          <span>Mapa</span>
+        </button>
+        <button class="nav-btn" data-view="stats">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          <span>Estatísticas</span>
+        </button>
+      </nav>
+
+      <div class="header-actions">
+        <span class="offline-pill hidden" id="offline-badge" title="Sem conexão — funcionando offline">Offline</span>
+        <button class="btn btn-secondary btn-sm btn-install hidden" id="btn-install-app" title="Instalar FaunaLog no dispositivo">
+          <span>📲</span>
+          <span>Instalar App</span>
+        </button>
+        <button class="icon-btn" id="btn-backup" title="Backup, Exportação e Dados" aria-label="Backup e Exportação">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        </button>
+        <button class="icon-btn" id="btn-theme" title="Alternar tema claro/escuro" aria-label="Alternar tema">
+          <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+        </button>
+        <button class="btn btn-primary" id="btn-new-sighting">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span>Novo Avistamento</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-main">
+    <!-- ==================== VIEW: AVISTAMENTOS ==================== -->
+    <section id="view-sightings" class="view-section active">
+      <!-- Faixa de Resumo -->
+      <div class="summary-strip" id="summary-strip">
+        <div class="stat-pill">
+          <div class="stat-icon stat-icon-emerald">🐾</div>
+          <div>
+            <div class="stat-value" id="kpi-total">0</div>
+            <div class="stat-label">Avistamentos</div>
+          </div>
+        </div>
+        <div class="stat-pill">
+          <div class="stat-icon stat-icon-amber">🧬</div>
+          <div>
+            <div class="stat-value" id="kpi-species">0</div>
+            <div class="stat-label">Espécies Únicas</div>
+          </div>
+        </div>
+        <div class="stat-pill">
+          <div class="stat-icon stat-icon-sky">📚</div>
+          <div>
+            <div class="stat-value" id="kpi-trips">0</div>
+            <div class="stat-label">Álbuns</div>
+          </div>
+        </div>
+        <div class="stat-pill">
+          <div class="stat-icon stat-icon-rose">✨</div>
+          <div>
+            <div class="stat-value" id="kpi-rare">0</div>
+            <div class="stat-label">Raros ou Épicos</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Barra de Busca e Filtros -->
+      <div class="toolbar-card">
+        <div class="toolbar-top">
+          <div class="search-row">
+            <div class="search-box">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="search" id="search-input" placeholder="Buscar animal, local, habitat..." autocomplete="off" />
+            </div>
+            <button type="button" class="btn-filters-toggle" id="btn-toggle-filters" aria-expanded="false" aria-controls="toolbar-filters-panel">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+              <span>Filtros</span>
+              <span class="filter-active-dot hidden" id="filter-active-count">0</span>
+            </button>
+          </div>
+
+          <div class="toolbar-selects" id="toolbar-filters-panel">
+            <select id="filter-context" aria-label="Filtrar por contexto">
+              <option value="all">Todos os contextos</option>
+              <option value="casa">🏡 Em casa / Quintal</option>
+              <option value="parque">🌳 Parque / Cidade</option>
+              <option value="trilha">🥾 Trilha / Natureza</option>
+              <option value="viagem">✈️ Viagem</option>
+              <option value="outro">🐾 Outro</option>
+            </select>
+            <select id="filter-trip" aria-label="Filtrar por álbum">
+              <option value="all">Todos os álbuns</option>
+            </select>
+            <select id="filter-rarity" aria-label="Filtrar por raridade">
+              <option value="all">Todas as raridades</option>
+              <option value="comum">Comum</option>
+              <option value="incomum">Incomum</option>
+              <option value="raro">Raro</option>
+              <option value="epico">Épico</option>
+            </select>
+            <select id="sort-select" aria-label="Ordenar por">
+              <option value="date-desc">Mais recentes</option>
+              <option value="date-asc">Mais antigos</option>
+              <option value="name-asc">Nome (A–Z)</option>
+              <option value="rarity-desc">Mais raros</option>
+            </select>
+
+            <button class="chip-toggle" id="filter-favorites" title="Mostrar apenas favoritos">
+              <span>♥</span> Favoritos
+            </button>
+
+            <div class="view-mode-toggle" role="group" aria-label="Modo de visualização">
+              <button class="mode-btn active" data-layout="grid" title="Grade">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+              </button>
+              <button class="mode-btn" data-layout="list" title="Lista">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="category-chips" id="category-chips" role="tablist" aria-label="Filtrar por categoria taxonômica">
+          <!-- Renderizado dinamicamente -->
+        </div>
+      </div>
+
+      <!-- Contador de Resultados e Limpar Filtros -->
+      <div class="results-bar">
+        <span id="results-count">Mostrando 0 avistamentos</span>
+        <button class="link-btn hidden" id="btn-clear-filters">Limpar filtros</button>
+      </div>
+
+      <!-- Grade / Lista de Avistamentos -->
+      <div id="sightings-container" class="sightings-grid">
+        <!-- Renderizado dinamicamente -->
+      </div>
+
+      <!-- Estado Vazio -->
+      <div id="empty-state" class="empty-state hidden">
+        <div class="empty-illustration">🦜</div>
+        <h3>Nenhum avistamento encontrado</h3>
+        <p id="empty-state-msg">Comece registrando o primeiro animal da sua expedição ou ajuste os filtros de busca.</p>
+        <div class="empty-actions">
+          <button class="btn btn-primary" id="btn-empty-add">+ Registrar Avistamento</button>
+          <button class="btn btn-secondary hidden" id="btn-empty-clear">Limpar filtros</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW: ÁLBUNS & COLEÇÕES ==================== -->
+    <section id="view-trips" class="view-section">
+      <div class="section-header">
+        <div>
+          <h2>Álbuns &amp; Coleções</h2>
+          <p class="section-subtitle">Organize seus avistamentos por lugar, rotina (como seu quintal ou parque) ou viagens.</p>
+        </div>
+        <button class="btn btn-primary" id="btn-new-trip">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span>Novo Álbum</span>
+        </button>
+      </div>
+
+      <div id="trips-grid" class="trips-grid">
+        <!-- Renderizado dinamicamente -->
+      </div>
+    </section>
+
+    <!-- ==================== VIEW: MAPA ==================== -->
+    <section id="view-map" class="view-section">
+      <div class="section-header">
+        <div>
+          <h2>Mapa de Avistamentos</h2>
+          <p class="section-subtitle" id="map-subtitle">Explore geograficamente onde cada espécie foi registrada.</p>
+        </div>
+        <div class="map-controls">
+          <select id="map-filter-trip" aria-label="Filtrar mapa por álbum">
+            <option value="all">Todos os álbuns</option>
+          </select>
+          <select id="map-filter-category" aria-label="Filtrar mapa por categoria">
+            <option value="all">Todas as categorias</option>
+          </select>
+          <button class="btn btn-secondary" id="btn-map-fit">Centralizar pins</button>
+        </div>
+      </div>
+
+      <div class="map-layout">
+        <div class="map-stage" id="main-map-container">
+          <!-- Leaflet ou Fallback SVG interativo -->
+        </div>
+        <aside class="map-sidebar">
+          <div class="map-sidebar-header">
+            <h3>Locais Registrados</h3>
+            <span class="badge-count" id="map-pin-count">0</span>
+          </div>
+          <div class="map-pin-list" id="map-pin-list">
+            <!-- Lista de pins -->
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW: ESTATÍSTICAS ==================== -->
+    <section id="view-stats" class="view-section">
+      <div class="section-header">
+        <div>
+          <h2>Estatísticas &amp; Lista de Vida</h2>
+          <p class="section-subtitle">Panorama completo das espécies observadas em todas as suas jornadas.</p>
+        </div>
+      </div>
+
+      <div class="stats-grid" id="stats-dashboard">
+        <!-- Renderizado dinamicamente -->
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== MODAL: DETALHES DO AVISTAMENTO ==================== -->
+  <div class="modal-backdrop hidden" id="modal-detail" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+    <div class="modal modal-lg">
+      <button class="modal-close" data-close="modal-detail" aria-label="Fechar">&times;</button>
+      <div id="detail-content">
+        <!-- Renderizado dinamicamente -->
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: FORMULÁRIO DE AVISTAMENTO ==================== -->
+  <div class="modal-backdrop hidden" id="modal-sighting-form" role="dialog" aria-modal="true" aria-labelledby="form-modal-title">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h2 id="form-modal-title">Novo Avistamento</h2>
+        <button class="modal-close" data-close="modal-sighting-form" aria-label="Fechar">&times;</button>
+      </div>
+
+      <form id="sighting-form" class="modal-body">
+        <input type="hidden" id="field-id" />
+
+        <!-- Upload de Fotos (Câmera Android + Galeria) -->
+        <div class="form-section">
+          <div class="photo-label-row">
+            <label class="form-label">Fotos do Avistamento</label>
+            <div class="photo-capture-bar">
+              <button type="button" class="btn btn-primary btn-xs" id="btn-camera-capture">📸 Tirar Foto</button>
+              <button type="button" class="btn btn-secondary btn-xs" id="btn-gallery-pick">🖼️ Galeria</button>
+            </div>
+          </div>
+          <input type="file" id="field-camera" accept="image/*" capture="environment" hidden />
+          <div class="photo-dropzone" id="photo-dropzone">
+            <input type="file" id="field-photos" accept="image/*" multiple hidden />
+            <div class="dropzone-prompt" id="dropzone-prompt">
+              <div class="dropzone-icon">📷</div>
+              <p><strong>Toque para adicionar</strong> ou arraste fotos aqui</p>
+              <span>Use a câmera do celular ou escolha da galeria • Compressão automática offline</span>
+            </div>
+            <div class="photo-preview-strip" id="photo-preview-strip"></div>
+          </div>
+        </div>
+
+        <!-- Identificação -->
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label class="form-label" for="field-name">Nome Popular *</label>
+            <input type="text" id="field-name" required placeholder="Ex: Onça-pintada, Arara-azul, Baleia-jubarte" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="field-scientific">Nome Científico</label>
+            <input type="text" id="field-scientific" placeholder="Ex: Panthera onca" />
+          </div>
+        </div>
+
+        <div class="form-grid-3">
+          <div class="form-group">
+            <label class="form-label" for="field-category">Grupo / Categoria *</label>
+            <select id="field-category" required></select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="field-rarity">Raridade do Encontro</label>
+            <select id="field-rarity">
+              <option value="comum">Comum</option>
+              <option value="incomum">Incomum</option>
+              <option value="raro">Raro</option>
+              <option value="epico">Épico (inesquecível!)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="field-conservation">Conservação (IUCN)</label>
+            <select id="field-conservation">
+              <option value="NE">Não avaliado (NE)</option>
+              <option value="LC">Pouco preocupante (LC)</option>
+              <option value="NT">Quase ameaçada (NT)</option>
+              <option value="VU">Vulnerável (VU)</option>
+              <option value="EN">Em perigo (EN)</option>
+              <option value="CR">Criticamente em perigo (CR)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Contexto do Encontro (1 toque) -->
+        <div class="form-section">
+          <label class="form-label">Onde / como foi o encontro?</label>
+          <input type="hidden" id="field-context" value="casa" />
+          <div class="context-selector" id="context-selector" role="radiogroup" aria-label="Contexto do encontro">
+            <button type="button" class="context-pill active" data-context="casa">🏡 Em casa</button>
+            <button type="button" class="context-pill" data-context="parque">🌳 Parque / Cidade</button>
+            <button type="button" class="context-pill" data-context="trilha">🥾 Trilha</button>
+            <button type="button" class="context-pill" data-context="viagem">✈️ Viagem</button>
+            <button type="button" class="context-pill" data-context="outro">🐾 Outro</button>
+          </div>
+        </div>
+
+        <!-- Álbum & Data -->
+        <div class="form-grid-3">
+          <div class="form-group">
+            <label class="form-label" for="field-trip">Álbum / Coleção (opcional)</label>
+            <select id="field-trip"></select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="field-date">Data *</label>
+            <input type="date" id="field-date" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="field-time">Horário</label>
+            <input type="time" id="field-time" />
+          </div>
+        </div>
+
+        <!-- Localização -->
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label class="form-label" for="field-location">Local *</label>
+            <input type="text" id="field-location" required placeholder="Ex: Quintal de casa, Parque Ibirapuera, Rio Cuiabá..." />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="field-country">País / Estado</label>
+            <input type="text" id="field-country" placeholder="Ex: Brasil" />
+          </div>
+        </div>
+
+        <!-- Coordenadas + Mini Mapa Picker -->
+        <div class="form-section coords-box">
+          <div class="coords-header">
+            <label class="form-label">Coordenadas no Mapa (opcional — clique no mapa para marcar)</label>
+            <div class="coords-actions">
+              <button type="button" class="btn btn-xs btn-secondary" id="btn-get-gps">📍 Usar meu GPS</button>
+              <button type="button" class="btn btn-xs btn-ghost" id="btn-clear-coords">Limpar</button>
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <input type="number" step="any" id="field-lat" placeholder="Latitude (ex: -17.359)" />
+            </div>
+            <div class="form-group">
+              <input type="number" step="any" id="field-lng" placeholder="Longitude (ex: -56.774)" />
+            </div>
+          </div>
+          <div class="picker-map" id="picker-map-container"></div>
+        </div>
+
+        <!-- Detalhes de Campo -->
+        <div class="form-grid-3">
+          <div class="form-group">
+            <label class="form-label" for="field-count">Indivíduos vistos</label>
+            <input type="number" id="field-count" min="1" max="9999" value="1" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="field-habitat">Habitat</label>
+            <input type="text" id="field-habitat" list="habitat-suggestions" placeholder="Ex: Mata ciliar, Cerrado, Recife..." />
+            <datalist id="habitat-suggestions">
+              <option value="Floresta tropical"></option>
+              <option value="Pantanal / Áreas alagadas"></option>
+              <option value="Mata Atlântica"></option>
+              <option value="Cerrado / Savana"></option>
+              <option value="Oceano / Costa marinha"></option>
+              <option value="Rio / Lagoa"></option>
+              <option value="Montanha / Serra"></option>
+              <option value="Deserto / Caatinga"></option>
+              <option value="Área urbana / Parque"></option>
+            </datalist>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="field-behavior">Comportamento</label>
+            <input type="text" id="field-behavior" placeholder="Ex: Caçando, descansando, em voo..." />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="field-notes">Anotações de Campo</label>
+          <textarea id="field-notes" rows="3" placeholder="Conte a história do encontro, distância, lente usada, clima ou curiosidades..."></textarea>
+        </div>
+
+        <div class="form-check-row">
+          <label class="checkbox-label">
+            <input type="checkbox" id="field-favorite" />
+            <span>Marcar como avistamento favorito ♥</span>
+          </label>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close="modal-sighting-form">Cancelar</button>
+          <button type="submit" class="btn btn-primary" id="btn-save-sighting">Salvar Avistamento</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: FORMULÁRIO DE ÁLBUM / COLEÇÃO ==================== -->
+  <div class="modal-backdrop hidden" id="modal-trip-form" role="dialog" aria-modal="true" aria-labelledby="trip-modal-title">
+    <div class="modal modal-md">
+      <div class="modal-header">
+        <h2 id="trip-modal-title">Novo Álbum</h2>
+        <button class="modal-close" data-close="modal-trip-form" aria-label="Fechar">&times;</button>
+      </div>
+      <form id="trip-form" class="modal-body">
+        <input type="hidden" id="trip-id" />
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label class="form-label" for="trip-name">Nome do Álbum *</label>
+            <input type="text" id="trip-name" required placeholder="Ex: Quintal de Casa, Pantanal 2026..." />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="trip-type">Tipo de Álbum</label>
+            <select id="trip-type">
+              <option value="cotidiano">🏡 Dia a dia / Quintal</option>
+              <option value="parque">🌳 Parque / Reserva</option>
+              <option value="trilha">🥾 Trilhas &amp; Passeios</option>
+              <option value="viagem">✈️ Viagem / Expedição</option>
+              <option value="tema">📚 Coleção Temática</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label class="form-label" for="trip-destination">Local / Região (opcional)</label>
+            <input type="text" id="trip-destination" placeholder="Ex: Perto de casa, Curitiba, MT..." />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="trip-biome">Ambiente / Bioma</label>
+            <input type="text" id="trip-biome" placeholder="Ex: Jardim, Parque urbano, Pantanal..." />
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label class="form-label" for="trip-start">Data de Início (opcional)</label>
+            <input type="date" id="trip-start" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="trip-end">Data de Término (opcional)</label>
+            <input type="date" id="trip-end" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="trip-description">Descrição / Notas</label>
+          <textarea id="trip-description" rows="3" placeholder="Detalhes sobre o lugar, épocas do ano, dicas de observação ou roteiro..."></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close="modal-trip-form">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Salvar Álbum</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: BACKUP & DADOS ==================== -->
+  <div class="modal-backdrop hidden" id="modal-backup" role="dialog" aria-modal="true" aria-labelledby="backup-modal-title">
+    <div class="modal modal-md">
+      <div class="modal-header">
+        <h2 id="backup-modal-title">Backup, Exportação e Dados</h2>
+        <button class="modal-close" data-close="modal-backup" aria-label="Fechar">&times;</button>
+      </div>
+      <div class="modal-body backup-body">
+        <p class="backup-info">
+          Todos os seus registros e fotos ficam salvos localmente no seu navegador (<span id="storage-engine-badge">IndexedDB</span>), funcionando inclusive offline.
+        </p>
+
+        <div class="backup-card">
+          <div>
+            <h4>Exportar Backup Completo (JSON)</h4>
+            <p>Salva todas as viagens, avistamentos e fotos em um único arquivo para guardar ou transferir de computador.</p>
+          </div>
+          <button class="btn btn-primary btn-sm" id="btn-export-json">Baixar JSON</button>
+        </div>
+
+        <div class="backup-card">
+          <div>
+            <h4>Exportar Planilha (CSV)</h4>
+            <p>Compatível com Excel e Google Sheets (nomes, datas, locais, coordenadas e observações).</p>
+          </div>
+          <button class="btn btn-secondary btn-sm" id="btn-export-csv">Baixar CSV</button>
+        </div>
+
+        <div class="backup-card">
+          <div>
+            <h4>Importar Backup (JSON)</h4>
+            <p>Restaura ou mescla dados de um arquivo JSON exportado anteriormente.</p>
+          </div>
+          <label class="btn btn-secondary btn-sm file-btn">
+            Escolher JSON
+            <input type="file" id="input-import-json" accept="application/json,.json" hidden />
+          </label>
+        </div>
+
+        <div class="backup-danger-zone">
+          <h4>Gerenciar Dados de Exemplo</h4>
+          <div class="danger-actions">
+            <button class="btn btn-ghost btn-sm" id="btn-restore-samples">Restaurar dados de exemplo</button>
+            <button class="btn btn-danger-outline btn-sm" id="btn-clear-all">Apagar todos os dados</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Lightbox de Foto em Tela Cheia -->
+  <div class="lightbox hidden" id="photo-lightbox" role="dialog" aria-modal="true">
+    <button class="lightbox-close" id="lightbox-close" aria-label="Fechar foto">&times;</button>
+    <img id="lightbox-img" src="" alt="Foto ampliada" />
+    <div class="lightbox-caption" id="lightbox-caption"></div>
+  </div>
+
+  <!-- Botão Flutuante (FAB) e Barra Inferior Mobile Estilo Android -->
+  <button class="mobile-fab" id="btn-fab-new" aria-label="Novo Avistamento" title="Novo Avistamento">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+  </button>
+
+  <nav class="mobile-bottom-nav" aria-label="Navegação mobile">
+    <button class="mobile-nav-btn active" data-view="sightings">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+      <span>Animais</span>
+    </button>
+    <button class="mobile-nav-btn" data-view="trips">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      <span>Álbuns</span>
+    </button>
+    <button class="mobile-nav-btn" data-view="map">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+      <span>Mapa</span>
+    </button>
+    <button class="mobile-nav-btn" data-view="stats">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+      <span>Resumo</span>
+    </button>
+  </nav>
+
+  <!-- Toast de Notificações -->
+  <div class="toast-container" id="toast-container" aria-live="polite"></div>
+
+  <!-- Scripts (ordem fixa sem módulos ES para funcionar direto via file:// e http://) -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="js/seed.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/map.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

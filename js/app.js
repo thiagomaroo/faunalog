@@ -1,0 +1,1462 @@
+/* =========================================================
+   FaunaLog — Controlador Principal da Aplicação
+   ========================================================= */
+
+(function () {
+  const { DB, Meta, Map: MapCtrl } = window.FaunaLog;
+
+  const state = {
+    view: 'sightings',
+    layout: 'grid',
+    sightings: [],
+    trips: [],
+    filters: {
+      search: '',
+      category: 'all',
+      context: 'all',
+      tripId: 'all',
+      rarity: 'all',
+      favoritesOnly: false,
+      sort: 'date-desc'
+    },
+    mapFilters: {
+      tripId: 'all',
+      category: 'all'
+    },
+    formPhotos: []
+  };
+
+  /* ==================== UTILITÁRIOS ==================== */
+
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+  function escapeHTML(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function formatDateBR(dateStr) {
+    if (!dateStr) return '—';
+    const parts = dateStr.split('-');
+    if (parts.length !== 3) return dateStr;
+    return `${parts[2]}/${parts[1]}/${parts[0]}`;
+  }
+
+  function getTripById(id) {
+    return state.trips.find((t) => t.id === id) || null;
+  }
+
+  function normalizeSpeciesKey(s) {
+    const base = (s.scientificName && s.scientificName.trim()) || s.name || '';
+    return base.trim().toLowerCase();
+  }
+
+  function showToast(message, type = 'default') {
+    const container = $('#toast-container');
+    const toast = document.createElement('div');
+    toast.className = `toast ${type === 'success' ? 'toast-success' : ''}`;
+    toast.textContent = message;
+    container.appendChild(toast);
+    setTimeout(() => {
+      toast.style.opacity = '0';
+      toast.style.transform = 'translateY(6px)';
+      toast.style.transition = 'opacity 200ms, transform 200ms';
+      setTimeout(() => toast.remove(), 220);
+    }, 2900);
+  }
+
+  function downloadFile(content, filename, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  /* ==================== TEMA & NAVEGAÇÃO ==================== */
+
+  function initTheme() {
+    const saved = localStorage.getItem('faunalog_theme');
+    if (saved === 'dark') {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    }
+    $('#btn-theme').addEventListener('click', () => {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      const next = isDark ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      localStorage.setItem('faunalog_theme', next);
+    });
+  }
+
+  function switchView(viewName) {
+    state.view = viewName;
+    $$('.nav-btn, .mobile-nav-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.view === viewName);
+    });
+    $$('.view-section').forEach((sec) => {
+      sec.classList.toggle('active', sec.id === `view-${viewName}`);
+    });
+
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    if (viewName === 'sightings') renderSightingsView();
+    if (viewName === 'trips') renderTripsView();
+    if (viewName === 'map') renderMapView();
+    if (viewName === 'stats') renderStatsView();
+  }
+
+  function openModal(id) {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('hidden');
+  }
+
+  function closeModal(id) {
+    const el = document.getElementById(id);
+    if (el) el.classList.add('hidden');
+  }
+
+  function closeAllModals() {
+    $$('.modal-backdrop').forEach((m) => m.classList.add('hidden'));
+    $('#photo-lightbox').classList.add('hidden');
+  }
+
+  /* ==================== CARREGAMENTO DE DADOS ==================== */
+
+  async function reloadData() {
+    const [sightings, trips] = await Promise.all([
+      DB.getAllSightings(),
+      DB.getAllTrips()
+    ]);
+    state.sightings = sightings;
+    state.trips = trips.sort((a, b) => (b.startDate || '').localeCompare(a.startDate || ''));
+
+    populateDynamicSelects();
+    renderKPIs();
+
+    if (state.view === 'sightings') renderSightingsView();
+    if (state.view === 'trips') renderTripsView();
+    if (state.view === 'map') renderMapView();
+    if (state.view === 'stats') renderStatsView();
+  }
+
+  function populateDynamicSelects() {
+    // Filtro de viagens na galeria & mapa & formulário
+    const tripOpts = state.trips
+      .map((t) => `<option value="${escapeHTML(t.id)}">${escapeHTML(t.name)}</option>`)
+      .join('');
+
+    const filterTrip = $('#filter-trip');
+    const prevTrip = filterTrip.value;
+    filterTrip.innerHTML = `<option value="all">Todos os álbuns</option>${tripOpts}`;
+    if (state.trips.some((t) => t.id === prevTrip)) filterTrip.value = prevTrip;
+    else filterTrip.value = state.filters.tripId || 'all';
+
+    const mapTrip = $('#map-filter-trip');
+    const prevMapTrip = mapTrip.value;
+    mapTrip.innerHTML = `<option value="all">Todos os álbuns</option>${tripOpts}`;
+    if (state.trips.some((t) => t.id === prevMapTrip)) mapTrip.value = prevMapTrip;
+
+    const fieldTrip = $('#field-trip');
+    fieldTrip.innerHTML = `<option value="">Sem álbum (só contexto)</option>${tripOpts}`;
+
+    // Categorias no mapa & formulário
+    const catOpts = Meta.categories
+      .map((c) => `<option value="${c.id}">${c.emoji} ${c.label}</option>`)
+      .join('');
+
+    const mapCat = $('#map-filter-category');
+    const prevMapCat = mapCat.value;
+    mapCat.innerHTML = `<option value="all">Todas as categorias</option>${catOpts}`;
+    if (prevMapCat) mapCat.value = prevMapCat;
+
+    const fieldCat = $('#field-category');
+    if (!fieldCat.options.length) {
+      fieldCat.innerHTML = catOpts;
+    }
+  }
+
+  function renderKPIs() {
+    const uniqueSpecies = new Set(state.sightings.map(normalizeSpeciesKey)).size;
+    const rareCount = state.sightings.filter(
+      (s) => s.rarity === 'raro' || s.rarity === 'epico'
+    ).length;
+
+    $('#kpi-total').textContent = state.sightings.length;
+    $('#kpi-species').textContent = uniqueSpecies;
+    $('#kpi-trips').textContent = state.trips.length;
+    $('#kpi-rare').textContent = rareCount;
+  }
+
+  /* ==================== VIEW: AVISTAMENTOS ==================== */
+
+  function getFilteredSightings() {
+    const f = state.filters;
+    const q = f.search.trim().toLowerCase();
+
+    let list = state.sightings.filter((s) => {
+      const ctx = s.context || (s.tripId ? 'viagem' : 'outro');
+      if (f.category !== 'all' && s.category !== f.category) return false;
+      if (f.context !== 'all' && ctx !== f.context) return false;
+      if (f.tripId !== 'all' && s.tripId !== f.tripId) return false;
+      if (f.rarity !== 'all' && s.rarity !== f.rarity) return false;
+      if (f.favoritesOnly && !s.favorite) return false;
+
+      if (q) {
+        const tripName = getTripById(s.tripId)?.name || '';
+        const ctxLabel = Meta.getContext(ctx).label;
+        const haystack = [
+          s.name,
+          s.scientificName,
+          s.location,
+          s.country,
+          s.habitat,
+          s.behavior,
+          s.notes,
+          tripName,
+          ctxLabel
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+
+    list.sort((a, b) => {
+      if (f.sort === 'date-desc') return (b.date || '').localeCompare(a.date || '');
+      if (f.sort === 'date-asc') return (a.date || '').localeCompare(b.date || '');
+      if (f.sort === 'name-asc') return (a.name || '').localeCompare(b.name || '', 'pt-BR');
+      if (f.sort === 'rarity-desc') {
+        const ra = Meta.rarities[a.rarity]?.rank || 0;
+        const rb = Meta.rarities[b.rarity]?.rank || 0;
+        return rb - ra || (b.date || '').localeCompare(a.date || '');
+      }
+      return 0;
+    });
+
+    return list;
+  }
+
+  function hasActiveFilters() {
+    const f = state.filters;
+    return (
+      f.search.trim() !== '' ||
+      f.category !== 'all' ||
+      f.context !== 'all' ||
+      f.tripId !== 'all' ||
+      f.rarity !== 'all' ||
+      f.favoritesOnly
+    );
+  }
+
+  function renderCategoryChips() {
+    const container = $('#category-chips');
+    const counts = {};
+    state.sightings.forEach((s) => {
+      counts[s.category] = (counts[s.category] || 0) + 1;
+    });
+
+    const allActive = state.filters.category === 'all' ? 'active' : '';
+    let html = `
+      <button class="cat-chip ${allActive}" data-category="all">
+        🌍 Todos <span class="chip-count">${state.sightings.length}</span>
+      </button>
+    `;
+
+    Meta.categories.forEach((c) => {
+      const active = state.filters.category === c.id ? 'active' : '';
+      html += `
+        <button class="cat-chip ${active}" data-category="${c.id}">
+          ${c.emoji} ${c.label} <span class="chip-count">${counts[c.id] || 0}</span>
+        </button>
+      `;
+    });
+
+    container.innerHTML = html;
+    container.querySelectorAll('.cat-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.filters.category = btn.dataset.category;
+        renderSightingsView();
+      });
+    });
+  }
+
+  function updateFilterToggleBadge() {
+    const f = state.filters;
+    let activeCount = 0;
+    if (f.context !== 'all') activeCount++;
+    if (f.tripId !== 'all') activeCount++;
+    if (f.rarity !== 'all') activeCount++;
+    if (f.favoritesOnly) activeCount++;
+    if (f.sort !== 'date-desc') activeCount++;
+
+    const btn = $('#btn-toggle-filters');
+    const badge = $('#filter-active-count');
+    if (btn && badge) {
+      btn.classList.toggle('has-active', activeCount > 0);
+      badge.textContent = activeCount;
+      badge.classList.toggle('hidden', activeCount === 0);
+    }
+  }
+
+  function renderSightingsView() {
+    renderCategoryChips();
+    updateFilterToggleBadge();
+
+    const filtered = getFilteredSightings();
+    const activeFilter = hasActiveFilters();
+
+    $('#results-count').textContent =
+      filtered.length === 1
+        ? 'Mostrando 1 avistamento'
+        : `Mostrando ${filtered.length} avistamentos`;
+    $('#btn-clear-filters').classList.toggle('hidden', !activeFilter);
+
+    const container = $('#sightings-container');
+    container.className = state.layout === 'list' ? 'sightings-list' : 'sightings-grid';
+
+    const empty = $('#empty-state');
+    if (filtered.length === 0) {
+      container.innerHTML = '';
+      empty.classList.remove('hidden');
+      $('#btn-empty-clear').classList.toggle('hidden', !activeFilter);
+      $('#empty-state-msg').textContent = activeFilter
+        ? 'Nenhum registro corresponde aos filtros atuais. Tente limpar ou ajustar sua busca.'
+        : 'Seu diário de fauna ainda está vazio. Registre o primeiro animal visto no seu dia a dia ou em viagem!';
+      return;
+    }
+
+    empty.classList.add('hidden');
+
+    container.innerHTML = filtered
+      .map((s) => {
+        const cat = Meta.getCategory(s.category);
+        const rarity = Meta.rarities[s.rarity] || Meta.rarities.comum;
+        const trip = getTripById(s.tripId);
+        const ctx = Meta.getContext(s.context || (trip ? 'viagem' : 'outro'));
+        const albumType = trip ? Meta.getAlbumType(trip.type || 'viagem') : null;
+        const photo = s.photos && s.photos.length > 0 ? s.photos[0] : null;
+        const iucn = s.conservation || 'NE';
+
+        return `
+          <article class="sighting-card" data-id="${escapeHTML(s.id)}">
+            <div class="card-media">
+              ${
+                photo
+                  ? `<img src="${photo}" alt="${escapeHTML(s.name)}" loading="lazy" />`
+                  : `<div class="card-placeholder">
+                       <div class="placeholder-emoji">${cat.emoji}</div>
+                       <span>Sem foto anexada</span>
+                     </div>`
+              }
+              <div class="card-badges-top">
+                <div class="badge-group">
+                  <span class="pill pill-category">${cat.emoji} ${cat.label}</span>
+                  <span class="pill pill-rarity-${escapeHTML(s.rarity || 'comum')}">${rarity.label}</span>
+                </div>
+                <button class="fav-btn ${s.favorite ? 'active' : ''}" data-fav-id="${escapeHTML(s.id)}" title="${s.favorite ? 'Remover dos favoritos' : 'Favoritar'}">
+                  ${s.favorite ? '♥' : '♡'}
+                </button>
+              </div>
+              ${
+                s.photos && s.photos.length > 1
+                  ? `<span class="photo-count-badge">📷 ${s.photos.length}</span>`
+                  : ''
+              }
+            </div>
+
+            <div class="card-body">
+              <div class="card-title-row">
+                <div>
+                  <h3 class="card-title">${escapeHTML(s.name)}</h3>
+                  ${
+                    s.scientificName
+                      ? `<p class="card-scientific">${escapeHTML(s.scientificName)}</p>`
+                      : ''
+                  }
+                </div>
+                ${
+                  iucn !== 'NE'
+                    ? `<span class="pill-iucn iucn-${escapeHTML(iucn)}" title="${escapeHTML(Meta.conservation[iucn] || iucn)}">${escapeHTML(iucn)}</span>`
+                    : ''
+                }
+              </div>
+
+              <div class="card-meta">
+                <div class="card-meta-row">
+                  <span>📍</span>
+                  <span class="truncate">${escapeHTML(s.location)}${s.country ? ` · ${escapeHTML(s.country)}` : ''}</span>
+                </div>
+                ${
+                  s.habitat
+                    ? `<div class="card-meta-row"><span>🌿</span><span class="truncate">${escapeHTML(s.habitat)}${s.count > 1 ? ` · ${s.count} indivíduos` : ''}</span></div>`
+                    : ''
+                }
+              </div>
+
+              ${s.notes ? `<p class="card-notes-preview">${escapeHTML(s.notes)}</p>` : ''}
+
+              <div class="card-footer">
+                ${
+                  trip
+                    ? `<span class="trip-tag">${albumType.emoji} ${escapeHTML(trip.name)}</span>`
+                    : `<span class="trip-tag context-tag">${ctx.emoji} ${escapeHTML(ctx.short)}</span>`
+                }
+                <span class="card-date">${formatDateBR(s.date)}</span>
+              </div>
+            </div>
+          </article>
+        `;
+      })
+      .join('');
+
+    // Eventos dos cards
+    container.querySelectorAll('.sighting-card').forEach((card) => {
+      card.addEventListener('click', (e) => {
+        const favBtn = e.target.closest('.fav-btn');
+        if (favBtn) {
+          e.stopPropagation();
+          toggleFavorite(favBtn.dataset.favId);
+          return;
+        }
+        openDetailModal(card.dataset.id);
+      });
+    });
+  }
+
+  async function toggleFavorite(id) {
+    const item = state.sightings.find((s) => s.id === id);
+    if (!item) return;
+    item.favorite = !item.favorite;
+    await DB.saveSighting(item);
+    renderSightingsView();
+    showToast(item.favorite ? 'Adicionado aos favoritos ♥' : 'Removido dos favoritos');
+  }
+
+  function clearFilters() {
+    state.filters = {
+      search: '',
+      category: 'all',
+      context: 'all',
+      tripId: 'all',
+      rarity: 'all',
+      favoritesOnly: false,
+      sort: 'date-desc'
+    };
+    $('#search-input').value = '';
+    $('#filter-context').value = 'all';
+    $('#filter-trip').value = 'all';
+    $('#filter-rarity').value = 'all';
+    $('#sort-select').value = 'date-desc';
+    $('#filter-favorites').classList.remove('active');
+    renderSightingsView();
+  }
+
+  /* ==================== MODAL: DETALHES ==================== */
+
+  function openDetailModal(id) {
+    const s = state.sightings.find((x) => x.id === id);
+    if (!s) return;
+
+    const cat = Meta.getCategory(s.category);
+    const rarity = Meta.rarities[s.rarity] || Meta.rarities.comum;
+    const trip = getTripById(s.tripId);
+    const ctx = Meta.getContext(s.context || (trip ? 'viagem' : 'outro'));
+    const photos = s.photos && s.photos.length ? s.photos : [];
+    const hasCoords = typeof s.lat === 'number' && !isNaN(s.lat) && typeof s.lng === 'number' && !isNaN(s.lng);
+
+    const content = $('#detail-content');
+    content.innerHTML = `
+      <div class="detail-scroll">
+        ${
+          photos.length
+            ? `<div class="detail-hero">
+                 <img id="detail-main-photo" src="${photos[0]}" alt="${escapeHTML(s.name)}" title="Clique para ampliar" />
+               </div>
+               ${
+                 photos.length > 1
+                   ? `<div class="detail-thumbs">
+                        ${photos
+                          .map(
+                            (p, idx) =>
+                              `<img class="detail-thumb ${idx === 0 ? 'active' : ''}" src="${p}" data-idx="${idx}" alt="Foto ${idx + 1}" />`
+                          )
+                          .join('')}
+                      </div>`
+                   : ''
+               }`
+            : ''
+        }
+
+        <div class="detail-body">
+          <div class="detail-top">
+            <div>
+              <h2 class="detail-title" id="detail-title">${escapeHTML(s.name)}</h2>
+              ${s.scientificName ? `<div class="detail-sci">${escapeHTML(s.scientificName)}</div>` : ''}
+            </div>
+            <button class="btn btn-secondary btn-sm" id="detail-fav-btn">
+              ${s.favorite ? '♥ Favorito' : '♡ Favoritar'}
+            </button>
+          </div>
+
+          <div class="detail-badges">
+            <span class="pill pill-category">${cat.emoji} ${cat.label}</span>
+            <span class="pill pill-rarity-${escapeHTML(s.rarity || 'comum')}">Raridade: ${rarity.label}</span>
+            <span class="pill-iucn iucn-${escapeHTML(s.conservation || 'NE')}">${escapeHTML(Meta.conservation[s.conservation || 'NE'] || s.conservation)}</span>
+          </div>
+
+          <div class="detail-specs">
+            <div class="spec-item">
+              <span class="spec-label">Data &amp; Horário</span>
+              <span class="spec-value">${formatDateBR(s.date)}${s.time ? ` às ${escapeHTML(s.time)}` : ''}</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-label">Local</span>
+              <span class="spec-value">${escapeHTML(s.location)}${s.country ? ` (${escapeHTML(s.country)})` : ''}</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-label">Contexto</span>
+              <span class="spec-value">${ctx.emoji} ${escapeHTML(ctx.label)}</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-label">Álbum</span>
+              <span class="spec-value">${trip ? escapeHTML(trip.name) : 'Sem álbum'}</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-label">Indivíduos</span>
+              <span class="spec-value">${s.count || 1}</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-label">Habitat</span>
+              <span class="spec-value">${escapeHTML(s.habitat || 'Não informado')}</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-label">Comportamento</span>
+              <span class="spec-value">${escapeHTML(s.behavior || 'Não informado')}</span>
+            </div>
+            ${
+              hasCoords
+                ? `<div class="spec-item">
+                     <span class="spec-label">Coordenadas GPS</span>
+                     <span class="spec-value" style="font-family:var(--font-mono);font-size:0.82rem">${s.lat.toFixed(4)}, ${s.lng.toFixed(4)}</span>
+                   </div>`
+                : ''
+            }
+          </div>
+
+          ${
+            s.notes
+              ? `<div class="detail-notes">${escapeHTML(s.notes)}</div>`
+              : ''
+          }
+
+          <div class="detail-actions">
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              ${
+                hasCoords
+                  ? `<button class="btn btn-secondary btn-sm" id="detail-goto-map">🗺️ Ver no Mapa</button>`
+                  : ''
+              }
+              <button class="btn btn-primary btn-sm" id="detail-edit-btn">✏️ Editar</button>
+            </div>
+            <button class="btn btn-danger-outline btn-sm" id="detail-delete-btn">Excluir</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    // Miniaturas & Lightbox
+    const mainPhoto = $('#detail-main-photo');
+    if (mainPhoto) {
+      mainPhoto.addEventListener('click', () => {
+        openLightbox(mainPhoto.src, `${s.name} — ${s.location} (${formatDateBR(s.date)})`);
+      });
+    }
+    content.querySelectorAll('.detail-thumb').forEach((thumb) => {
+      thumb.addEventListener('click', () => {
+        const idx = Number(thumb.dataset.idx);
+        if (mainPhoto && photos[idx]) mainPhoto.src = photos[idx];
+        content.querySelectorAll('.detail-thumb').forEach((t) => t.classList.remove('active'));
+        thumb.classList.add('active');
+      });
+    });
+
+    $('#detail-fav-btn').addEventListener('click', async () => {
+      await toggleFavorite(s.id);
+      openDetailModal(s.id);
+    });
+
+    const gotoMap = $('#detail-goto-map');
+    if (gotoMap) {
+      gotoMap.addEventListener('click', () => {
+        closeModal('modal-detail');
+        state.mapFilters = { tripId: 'all', category: 'all' };
+        $('#map-filter-trip').value = 'all';
+        $('#map-filter-category').value = 'all';
+        switchView('map');
+        setTimeout(() => MapCtrl.focusSighting(s.id), 220);
+      });
+    }
+
+    $('#detail-edit-btn').addEventListener('click', () => {
+      closeModal('modal-detail');
+      openSightingForm(s);
+    });
+
+    $('#detail-delete-btn').addEventListener('click', async () => {
+      if (confirm(`Deseja realmente excluir o avistamento de "${s.name}"?`)) {
+        await DB.deleteSighting(s.id);
+        closeModal('modal-detail');
+        await reloadData();
+        showToast('Avistamento excluído.');
+      }
+    });
+
+    openModal('modal-detail');
+  }
+
+  function openLightbox(src, caption) {
+    $('#lightbox-img').src = src;
+    $('#lightbox-caption').textContent = caption || '';
+    $('#photo-lightbox').classList.remove('hidden');
+  }
+
+  /* ==================== MODAL: FORMULÁRIO DE AVISTAMENTO ==================== */
+
+  function renderFormPhotoPreviews() {
+    const strip = $('#photo-preview-strip');
+    strip.innerHTML = state.formPhotos
+      .map(
+        (src, i) => `
+          <div class="preview-item">
+            <img src="${src}" alt="Prévia ${i + 1}" />
+            <button type="button" class="preview-remove" data-remove-idx="${i}" title="Remover foto">&times;</button>
+          </div>
+        `
+      )
+      .join('');
+
+    strip.querySelectorAll('.preview-remove').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const idx = Number(btn.dataset.removeIdx);
+        state.formPhotos.splice(idx, 1);
+        renderFormPhotoPreviews();
+      });
+    });
+  }
+
+  async function handlePhotoFiles(fileList) {
+    const files = Array.from(fileList || []).filter((f) => f.type.startsWith('image/'));
+    if (!files.length) return;
+
+    for (const file of files) {
+      try {
+        const compressed = await DB.compressImage(file);
+        state.formPhotos.push(compressed);
+      } catch (err) {
+        console.error(err);
+        showToast('Não foi possível processar uma das imagens.');
+      }
+    }
+    renderFormPhotoPreviews();
+  }
+
+  function setFormContext(contextId) {
+    const val = contextId || 'casa';
+    $('#field-context').value = val;
+    $$('#context-selector .context-pill').forEach((btn) => {
+      const active = btn.dataset.context === val;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-checked', String(active));
+    });
+  }
+
+  function openSightingForm(existing = null, prefillTripId = null) {
+    $('#sighting-form').reset();
+    populateDynamicSelects();
+
+    const today = new Date().toISOString().slice(0, 10);
+
+    if (existing) {
+      $('#form-modal-title').textContent = 'Editar Avistamento';
+      $('#field-id').value = existing.id;
+      $('#field-name').value = existing.name || '';
+      $('#field-scientific').value = existing.scientificName || '';
+      $('#field-category').value = existing.category || 'mamifero';
+      $('#field-rarity').value = existing.rarity || 'comum';
+      $('#field-conservation').value = existing.conservation || 'NE';
+      $('#field-trip').value = existing.tripId || '';
+      $('#field-date').value = existing.date || today;
+      $('#field-time').value = existing.time || '';
+      $('#field-location').value = existing.location || '';
+      $('#field-country').value = existing.country || '';
+      $('#field-lat').value = existing.lat ?? '';
+      $('#field-lng').value = existing.lng ?? '';
+      $('#field-count').value = existing.count || 1;
+      $('#field-habitat').value = existing.habitat || '';
+      $('#field-behavior').value = existing.behavior || '';
+      $('#field-notes').value = existing.notes || '';
+      $('#field-favorite').checked = !!existing.favorite;
+      setFormContext(existing.context || (existing.tripId ? 'viagem' : 'casa'));
+      state.formPhotos = Array.isArray(existing.photos) ? [...existing.photos] : [];
+    } else {
+      $('#form-modal-title').textContent = 'Novo Avistamento';
+      $('#field-id').value = '';
+      $('#field-date').value = today;
+      $('#field-country').value = 'Brasil';
+      $('#field-count').value = 1;
+      $('#field-trip').value = prefillTripId || '';
+      const prefillAlbum = prefillTripId ? getTripById(prefillTripId) : null;
+      const typeToCtx = { cotidiano: 'casa', parque: 'parque', trilha: 'trilha', viagem: 'viagem', tema: 'outro' };
+      setFormContext(prefillAlbum ? (typeToCtx[prefillAlbum.type] || 'viagem') : 'casa');
+      state.formPhotos = [];
+    }
+
+    renderFormPhotoPreviews();
+    openModal('modal-sighting-form');
+
+    const initLat = parseFloat($('#field-lat').value);
+    const initLng = parseFloat($('#field-lng').value);
+    const pickerEl = $('#picker-map-container');
+    setTimeout(() => {
+      MapCtrl.initPicker(pickerEl, initLat, initLng, (lat, lng) => {
+        $('#field-lat').value = lat;
+        $('#field-lng').value = lng;
+      });
+    }, 60);
+  }
+
+  async function saveSightingFromForm(e) {
+    e.preventDefault();
+
+    const id = $('#field-id').value.trim();
+    const existing = id ? state.sightings.find((s) => s.id === id) : null;
+
+    const latVal = parseFloat($('#field-lat').value);
+    const lngVal = parseFloat($('#field-lng').value);
+
+    const payload = {
+      ...(existing || {}),
+      id: id || undefined,
+      name: $('#field-name').value.trim(),
+      scientificName: $('#field-scientific').value.trim(),
+      category: $('#field-category').value,
+      context: $('#field-context').value || 'casa',
+      rarity: $('#field-rarity').value,
+      conservation: $('#field-conservation').value,
+      tripId: $('#field-trip').value || '',
+      date: $('#field-date').value,
+      time: $('#field-time').value,
+      location: $('#field-location').value.trim(),
+      country: $('#field-country').value.trim(),
+      lat: !isNaN(latVal) ? latVal : null,
+      lng: !isNaN(lngVal) ? lngVal : null,
+      count: Math.max(1, parseInt($('#field-count').value, 10) || 1),
+      habitat: $('#field-habitat').value.trim(),
+      behavior: $('#field-behavior').value.trim(),
+      notes: $('#field-notes').value.trim(),
+      favorite: $('#field-favorite').checked,
+      photos: [...state.formPhotos]
+    };
+
+    await DB.saveSighting(payload);
+    closeModal('modal-sighting-form');
+    await reloadData();
+    showToast(id ? 'Avistamento atualizado!' : 'Avistamento registrado com sucesso!', 'success');
+  }
+
+  /* ==================== VIEW: ÁLBUNS & COLEÇÕES ==================== */
+
+  function renderTripsView() {
+    const grid = $('#trips-grid');
+
+    if (!state.trips.length) {
+      grid.innerHTML = `
+        <div class="empty-state" style="grid-column:1/-1">
+          <div class="empty-illustration">📚</div>
+          <h3>Nenhum álbum criado</h3>
+          <p>Crie álbuns para organizar seus encontros — pode ser o quintal de casa, um parque, trilhas ou uma viagem.</p>
+          <button class="btn btn-primary" id="btn-empty-new-trip">+ Criar Primeiro Álbum</button>
+        </div>
+      `;
+      $('#btn-empty-new-trip').addEventListener('click', () => openTripForm());
+      return;
+    }
+
+    grid.innerHTML = state.trips
+      .map((trip) => {
+        const tripSightings = state.sightings.filter((s) => s.tripId === trip.id);
+        const speciesCount = new Set(tripSightings.map(normalizeSpeciesKey)).size;
+        const albumType = Meta.getAlbumType(trip.type || 'viagem');
+        const photos = tripSightings
+          .flatMap((s) => s.photos || [])
+          .slice(0, 3);
+
+        const mosaicClass =
+          photos.length === 1 ? 'mosaic-1' : photos.length === 2 ? 'mosaic-2' : '';
+
+        const dateRange =
+          trip.startDate || trip.endDate
+            ? `${formatDateBR(trip.startDate)} – ${formatDateBR(trip.endDate)}`
+            : 'Álbum contínuo';
+
+        return `
+          <article class="trip-card">
+            <div class="trip-mosaic ${mosaicClass}">
+              ${
+                photos.length
+                  ? photos.map((p) => `<img src="${p}" alt="${escapeHTML(trip.name)}" loading="lazy" />`).join('')
+                  : `<div class="trip-mosaic-empty"><span>${albumType.emoji}</span><span>Sem fotos neste álbum</span></div>`
+              }
+              <span class="trip-biome-pill">${albumType.emoji} ${escapeHTML(trip.biome || albumType.label)}</span>
+            </div>
+
+            <div class="trip-card-body">
+              <h3 class="trip-card-title">${escapeHTML(trip.name)}</h3>
+              <div class="trip-card-sub">
+                ${trip.destination ? `<span>📍 ${escapeHTML(trip.destination)}</span>` : ''}
+                <span>📅 ${dateRange}</span>
+              </div>
+              ${trip.description ? `<p class="trip-desc">${escapeHTML(trip.description)}</p>` : ''}
+
+              <div class="trip-stats-row">
+                <span>🐾 ${tripSightings.length} avistamento(s)</span>
+                <span>🧬 ${speciesCount} espécie(s)</span>
+              </div>
+
+              <div class="trip-actions">
+                <div style="display:flex;gap:6px">
+                  <button class="btn btn-primary btn-xs" data-trip-view="${escapeHTML(trip.id)}">Ver animais</button>
+                  <button class="btn btn-secondary btn-xs" data-trip-add="${escapeHTML(trip.id)}">+ Registrar</button>
+                </div>
+                <div style="display:flex;gap:4px">
+                  <button class="btn btn-ghost btn-xs" data-trip-edit="${escapeHTML(trip.id)}">Editar</button>
+                  <button class="btn btn-ghost btn-xs" data-trip-delete="${escapeHTML(trip.id)}" style="color:var(--danger)">Excluir</button>
+                </div>
+              </div>
+            </div>
+          </article>
+        `;
+      })
+      .join('');
+
+    grid.querySelectorAll('[data-trip-view]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.filters.tripId = btn.dataset.tripView;
+        $('#filter-trip').value = btn.dataset.tripView;
+        switchView('sightings');
+      });
+    });
+
+    grid.querySelectorAll('[data-trip-add]').forEach((btn) => {
+      btn.addEventListener('click', () => openSightingForm(null, btn.dataset.tripAdd));
+    });
+
+    grid.querySelectorAll('[data-trip-edit]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const trip = getTripById(btn.dataset.tripEdit);
+        if (trip) openTripForm(trip);
+      });
+    });
+
+    grid.querySelectorAll('[data-trip-delete]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const trip = getTripById(btn.dataset.tripDelete);
+        if (!trip) return;
+        if (confirm(`Excluir o álbum "${trip.name}"? (Os avistamentos vinculados serão mantidos normalmente.)`)) {
+          for (const s of state.sightings) {
+            if (s.tripId === trip.id) {
+              s.tripId = '';
+              await DB.saveSighting(s);
+            }
+          }
+          await DB.deleteTrip(trip.id);
+          await reloadData();
+          showToast('Álbum excluído.');
+        }
+      });
+    });
+  }
+
+  function openTripForm(existing = null) {
+    $('#trip-form').reset();
+    if (existing) {
+      $('#trip-modal-title').textContent = 'Editar Álbum';
+      $('#trip-id').value = existing.id;
+      $('#trip-name').value = existing.name || '';
+      $('#trip-type').value = existing.type || 'viagem';
+      $('#trip-destination').value = existing.destination || '';
+      $('#trip-biome').value = existing.biome || '';
+      $('#trip-start').value = existing.startDate || '';
+      $('#trip-end').value = existing.endDate || '';
+      $('#trip-description').value = existing.description || '';
+    } else {
+      $('#trip-modal-title').textContent = 'Novo Álbum';
+      $('#trip-id').value = '';
+      $('#trip-type').value = 'cotidiano';
+    }
+    openModal('modal-trip-form');
+  }
+
+  async function saveTripFromForm(e) {
+    e.preventDefault();
+    const id = $('#trip-id').value.trim();
+    const payload = {
+      id: id || undefined,
+      name: $('#trip-name').value.trim(),
+      type: $('#trip-type').value || 'cotidiano',
+      destination: $('#trip-destination').value.trim(),
+      biome: $('#trip-biome').value.trim(),
+      startDate: $('#trip-start').value,
+      endDate: $('#trip-end').value,
+      description: $('#trip-description').value.trim()
+    };
+    await DB.saveTrip(payload);
+    closeModal('modal-trip-form');
+    await reloadData();
+    showToast(id ? 'Álbum atualizado!' : 'Álbum criado com sucesso!', 'success');
+  }
+
+  /* ==================== VIEW: MAPA ==================== */
+
+  function renderMapView() {
+    const tf = state.mapFilters.tripId;
+    const cf = state.mapFilters.category;
+
+    const located = state.sightings.filter((s) => {
+      const hasCoords = typeof s.lat === 'number' && !isNaN(s.lat) && typeof s.lng === 'number' && !isNaN(s.lng);
+      if (!hasCoords) return false;
+      if (tf !== 'all' && s.tripId !== tf) return false;
+      if (cf !== 'all' && s.category !== cf) return false;
+      return true;
+    });
+
+    $('#map-pin-count').textContent = located.length;
+    $('#map-subtitle').textContent = `${located.length} avistamento(s) com coordenadas GPS exibidos no mapa.`;
+
+    MapCtrl.renderMainMap($('#main-map-container'), located, (id) => openDetailModal(id));
+
+    const listEl = $('#map-pin-list');
+    if (!located.length) {
+      listEl.innerHTML = `<p style="padding:16px;font-size:0.85rem;color:var(--text-muted);text-align:center">Nenhum avistamento com coordenadas para este filtro. Adicione latitude/longitude ao editar ou criar um registro.</p>`;
+      return;
+    }
+
+    listEl.innerHTML = located
+      .map((s) => {
+        const cat = Meta.getCategory(s.category);
+        const photo = s.photos && s.photos.length ? s.photos[0] : null;
+        return `
+          <button class="map-pin-item" data-focus-id="${escapeHTML(s.id)}">
+            ${
+              photo
+                ? `<img class="map-pin-thumb" src="${photo}" alt="${escapeHTML(s.name)}" />`
+                : `<div class="map-pin-thumb">${cat.emoji}</div>`
+            }
+            <div class="map-pin-info">
+              <div class="map-pin-name">${escapeHTML(s.name)}</div>
+              <div class="map-pin-loc">${escapeHTML(s.location)} · ${formatDateBR(s.date)}</div>
+            </div>
+          </button>
+        `;
+      })
+      .join('');
+
+    listEl.querySelectorAll('.map-pin-item').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.focusId;
+        MapCtrl.focusSighting(id);
+      });
+    });
+  }
+
+  /* ==================== VIEW: ESTATÍSTICAS ==================== */
+
+  function renderStatsView() {
+    const dash = $('#stats-dashboard');
+    const total = state.sightings.length;
+
+    if (!total) {
+      dash.innerHTML = `
+        <div class="empty-state" style="grid-column:span 12">
+          <div class="empty-illustration">📊</div>
+          <h3>Ainda sem estatísticas</h3>
+          <p>Registre alguns avistamentos para visualizar gráficos por grupo taxonômico, raridade e sua Lista de Vida.</p>
+        </div>
+      `;
+      return;
+    }
+
+    const totalIndividuals = state.sightings.reduce((acc, s) => acc + (Number(s.count) || 1), 0);
+    const totalPhotos = state.sightings.reduce((acc, s) => acc + ((s.photos && s.photos.length) || 0), 0);
+    const threatened = state.sightings.filter((s) => ['VU', 'EN', 'CR'].includes(s.conservation)).length;
+
+    // Distribuição por categoria
+    const catBars = Meta.categories
+      .map((c) => {
+        const count = state.sightings.filter((s) => s.category === c.id).length;
+        const pct = Math.round((count / total) * 100);
+        return `
+          <div>
+            <div class="bar-row-head">
+              <span>${c.emoji} ${c.label}</span>
+              <span>${count} (${pct}%)</span>
+            </div>
+            <div class="bar-track">
+              <div class="bar-fill" style="width:${pct}%;background:${c.color}"></div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    // Distribuição por raridade
+    const rarityOrder = ['epico', 'raro', 'incomum', 'comum'];
+    const rarityColors = { epico: '#be185d', raro: '#b45309', incomum: '#0e7490', comum: '#64748b' };
+    const rarityBars = rarityOrder
+      .map((r) => {
+        const count = state.sightings.filter((s) => (s.rarity || 'comum') === r).length;
+        const pct = Math.round((count / total) * 100);
+        return `
+          <div>
+            <div class="bar-row-head">
+              <span>${Meta.rarities[r].label}</span>
+              <span>${count} (${pct}%)</span>
+            </div>
+            <div class="bar-track">
+              <div class="bar-fill" style="width:${pct}%;background:${rarityColors[r]}"></div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    // Lista de Vida (espécies únicas)
+    const speciesMap = new Map();
+    state.sightings.forEach((s) => {
+      const key = normalizeSpeciesKey(s);
+      if (!speciesMap.has(key)) {
+        speciesMap.set(key, {
+          name: s.name,
+          scientificName: s.scientificName || '',
+          category: s.category,
+          conservation: s.conservation || 'NE',
+          sightings: 0,
+          individuals: 0,
+          lastDate: s.date || '',
+          sampleId: s.id
+        });
+      }
+      const entry = speciesMap.get(key);
+      entry.sightings++;
+      entry.individuals += Number(s.count) || 1;
+      if ((s.date || '') > entry.lastDate) {
+        entry.lastDate = s.date || '';
+        entry.sampleId = s.id;
+      }
+    });
+
+    const lifeList = Array.from(speciesMap.values()).sort((a, b) =>
+      a.name.localeCompare(b.name, 'pt-BR')
+    );
+
+    dash.innerHTML = `
+      <div class="stats-card col-4">
+        <h3>Resumo Geral</h3>
+        <div class="bar-list">
+          <div class="bar-row-head"><span>Espécies na Lista de Vida</span><span>${lifeList.length}</span></div>
+          <div class="bar-row-head"><span>Total de indivíduos vistos</span><span>${totalIndividuals}</span></div>
+          <div class="bar-row-head"><span>Fotografias salvas</span><span>${totalPhotos}</span></div>
+          <div class="bar-row-head"><span>Espécies ameaçadas (VU/EN/CR)</span><span>${threatened}</span></div>
+          <div class="bar-row-head"><span>Favoritos marcados</span><span>${state.sightings.filter((s) => s.favorite).length}</span></div>
+        </div>
+      </div>
+
+      <div class="stats-card col-4">
+        <h3>Por Grupo Taxonômico</h3>
+        <div class="bar-list">${catBars}</div>
+      </div>
+
+      <div class="stats-card col-4">
+        <h3>Por Raridade</h3>
+        <div class="bar-list">${rarityBars}</div>
+      </div>
+
+      <div class="stats-card col-12">
+        <h3>Lista de Vida — Espécies Únicas (${lifeList.length})</h3>
+        <div class="life-table-wrap">
+          <table class="life-table">
+            <thead>
+              <tr>
+                <th>Espécie</th>
+                <th>Grupo</th>
+                <th>IUCN</th>
+                <th>Encontros</th>
+                <th>Indivíduos</th>
+                <th>Último registro</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${lifeList
+                .map((sp) => {
+                  const cat = Meta.getCategory(sp.category);
+                  return `
+                    <tr data-life-id="${escapeHTML(sp.sampleId)}" style="cursor:pointer">
+                      <td>
+                        <strong>${escapeHTML(sp.name)}</strong>
+                        ${sp.scientificName ? `<div style="font-style:italic;font-size:0.79rem;color:var(--text-muted)">${escapeHTML(sp.scientificName)}</div>` : ''}
+                      </td>
+                      <td>${cat.emoji} ${cat.label}</td>
+                      <td><span class="pill-iucn iucn-${escapeHTML(sp.conservation)}">${escapeHTML(sp.conservation)}</span></td>
+                      <td>${sp.sightings}</td>
+                      <td>${sp.individuals}</td>
+                      <td style="font-family:var(--font-mono);font-size:0.8rem">${formatDateBR(sp.lastDate)}</td>
+                    </tr>
+                  `;
+                })
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    dash.querySelectorAll('[data-life-id]').forEach((row) => {
+      row.addEventListener('click', () => openDetailModal(row.dataset.lifeId));
+    });
+  }
+
+  /* ==================== BACKUP & EXPORTAÇÃO ==================== */
+
+  function bindBackupEvents() {
+    $('#btn-backup').addEventListener('click', () => {
+      $('#storage-engine-badge').textContent = DB.getEngineName();
+      openModal('modal-backup');
+    });
+
+    $('#btn-export-json').addEventListener('click', async () => {
+      const json = await DB.exportJSON();
+      const stamp = new Date().toISOString().slice(0, 10);
+      downloadFile(json, `faunalog-backup-${stamp}.json`, 'application/json');
+      showToast('Backup JSON baixado!', 'success');
+    });
+
+    $('#btn-export-csv').addEventListener('click', async () => {
+      const csv = await DB.exportCSV();
+      const stamp = new Date().toISOString().slice(0, 10);
+      downloadFile(csv, `faunalog-avistamentos-${stamp}.csv`, 'text/csv;charset=utf-8');
+      showToast('Planilha CSV baixada!', 'success');
+    });
+
+    $('#input-import-json').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const res = await DB.importJSON(text);
+        await reloadData();
+        closeModal('modal-backup');
+        showToast(`Importados ${res.addedSightings} avistamento(s) e ${res.addedTrips} viagem(ns)!`, 'success');
+      } catch (err) {
+        alert('Erro ao importar arquivo JSON: ' + err.message);
+      } finally {
+        e.target.value = '';
+      }
+    });
+
+    $('#btn-restore-samples').addEventListener('click', async () => {
+      if (confirm('Adicionar/restaurar os registros e viagens de exemplo?')) {
+        await DB.seedSamples();
+        await reloadData();
+        closeModal('modal-backup');
+        showToast('Dados de exemplo restaurados!', 'success');
+      }
+    });
+
+    $('#btn-clear-all').addEventListener('click', async () => {
+      if (confirm('ATENÇÃO: Isso apagará todas as viagens, avistamentos e fotos salvas neste navegador. Deseja continuar?')) {
+        await DB.clearAll();
+        await reloadData();
+        closeModal('modal-backup');
+        showToast('Todos os dados foram apagados.');
+      }
+    });
+  }
+
+  /* ==================== BIND DE EVENTOS GERAIS ==================== */
+
+  function bindEvents() {
+    // Navegação (Desktop + Barra Inferior Android)
+    $$('.nav-btn, .mobile-nav-btn').forEach((btn) => {
+      btn.addEventListener('click', () => switchView(btn.dataset.view));
+    });
+
+    $('#brand-home').addEventListener('click', () => switchView('sightings'));
+
+    // Botões de ação
+    $('#btn-new-sighting').addEventListener('click', () => openSightingForm());
+    $('#btn-fab-new').addEventListener('click', () => openSightingForm());
+    $('#btn-empty-add').addEventListener('click', () => openSightingForm());
+    $('#btn-new-trip').addEventListener('click', () => openTripForm());
+
+    // Filtros da galeria (com painel retrátil no celular)
+    const toggleFiltersBtn = $('#btn-toggle-filters');
+    const filtersPanel = $('#toolbar-filters-panel');
+    if (toggleFiltersBtn && filtersPanel) {
+      toggleFiltersBtn.addEventListener('click', () => {
+        const isOpen = filtersPanel.classList.toggle('open');
+        toggleFiltersBtn.classList.toggle('open', isOpen);
+        toggleFiltersBtn.setAttribute('aria-expanded', String(isOpen));
+      });
+    }
+
+    $('#search-input').addEventListener('input', (e) => {
+      state.filters.search = e.target.value;
+      renderSightingsView();
+    });
+
+    $('#filter-context').addEventListener('change', (e) => {
+      state.filters.context = e.target.value;
+      renderSightingsView();
+    });
+
+    $('#filter-trip').addEventListener('change', (e) => {
+      state.filters.tripId = e.target.value;
+      renderSightingsView();
+    });
+
+    // Seletor de contexto (1 toque) no formulário de avistamento
+    $$('#context-selector .context-pill').forEach((btn) => {
+      btn.addEventListener('click', () => setFormContext(btn.dataset.context));
+    });
+
+    $('#filter-rarity').addEventListener('change', (e) => {
+      state.filters.rarity = e.target.value;
+      renderSightingsView();
+    });
+
+    $('#sort-select').addEventListener('change', (e) => {
+      state.filters.sort = e.target.value;
+      renderSightingsView();
+    });
+
+    $('#filter-favorites').addEventListener('click', (e) => {
+      state.filters.favoritesOnly = !state.filters.favoritesOnly;
+      e.currentTarget.classList.toggle('active', state.filters.favoritesOnly);
+      renderSightingsView();
+    });
+
+    $('#btn-clear-filters').addEventListener('click', clearFilters);
+    $('#btn-empty-clear').addEventListener('click', clearFilters);
+
+    // Toggle Grid / List
+    $$('.mode-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.layout = btn.dataset.layout;
+        $$('.mode-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        renderSightingsView();
+      });
+    });
+
+    // Filtros do mapa
+    $('#map-filter-trip').addEventListener('change', (e) => {
+      state.mapFilters.tripId = e.target.value;
+      renderMapView();
+    });
+
+    $('#map-filter-category').addEventListener('change', (e) => {
+      state.mapFilters.category = e.target.value;
+      renderMapView();
+    });
+
+    $('#btn-map-fit').addEventListener('click', () => MapCtrl.fitAll());
+
+    // Formulário de avistamento & upload de fotos
+    $('#sighting-form').addEventListener('submit', saveSightingFromForm);
+
+    const dropzone = $('#photo-dropzone');
+    const photoInput = $('#field-photos');
+    const cameraInput = $('#field-camera');
+
+    $('#btn-camera-capture').addEventListener('click', () => cameraInput.click());
+    $('#btn-gallery-pick').addEventListener('click', () => photoInput.click());
+
+    cameraInput.addEventListener('change', (e) => {
+      handlePhotoFiles(e.target.files);
+      e.target.value = '';
+    });
+
+    dropzone.addEventListener('click', (e) => {
+      if (e.target.closest('.preview-remove')) return;
+      photoInput.click();
+    });
+
+    photoInput.addEventListener('change', (e) => {
+      handlePhotoFiles(e.target.files);
+      e.target.value = '';
+    });
+
+    dropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropzone.classList.add('dragover');
+    });
+
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+      handlePhotoFiles(e.dataTransfer.files);
+    });
+
+    // GPS e sincronização manual de lat/lng com picker map
+    const syncCoordsToPicker = () => {
+      const lat = parseFloat($('#field-lat').value);
+      const lng = parseFloat($('#field-lng').value);
+      MapCtrl.setPickerCoords($('#picker-map-container'), lat, lng);
+    };
+    $('#field-lat').addEventListener('change', syncCoordsToPicker);
+    $('#field-lng').addEventListener('change', syncCoordsToPicker);
+
+    $('#btn-clear-coords').addEventListener('click', () => {
+      $('#field-lat').value = '';
+      $('#field-lng').value = '';
+      MapCtrl.setPickerCoords($('#picker-map-container'), NaN, NaN);
+    });
+
+    $('#btn-get-gps').addEventListener('click', () => {
+      if (!navigator.geolocation) {
+        showToast('Geolocalização não suportada neste navegador.');
+        return;
+      }
+      showToast('Obtendo sua localização GPS...');
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const lat = Number(pos.coords.latitude.toFixed(5));
+          const lng = Number(pos.coords.longitude.toFixed(5));
+          $('#field-lat').value = lat;
+          $('#field-lng').value = lng;
+          MapCtrl.setPickerCoords($('#picker-map-container'), lat, lng);
+          showToast('Localização GPS preenchida!', 'success');
+        },
+        () => showToast('Não foi possível obter a localização GPS.'),
+        { enableHighAccuracy: true, timeout: 8000 }
+      );
+    });
+
+    // Formulário de viagem
+    $('#trip-form').addEventListener('submit', saveTripFromForm);
+
+    // Fechar modais
+    $$('[data-close]').forEach((btn) => {
+      btn.addEventListener('click', () => closeModal(btn.dataset.close));
+    });
+
+    $$('.modal-backdrop').forEach((backdrop) => {
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) backdrop.classList.add('hidden');
+      });
+    });
+
+    $('#lightbox-close').addEventListener('click', () => $('#photo-lightbox').classList.add('hidden'));
+    $('#photo-lightbox').addEventListener('click', (e) => {
+      if (e.target === $('#photo-lightbox')) $('#photo-lightbox').classList.add('hidden');
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeAllModals();
+    });
+
+    bindBackupEvents();
+  }
+
+  /* ==================== PWA (INSTALAÇÃO ANDROID & OFFLINE) ==================== */
+
+  let deferredInstallPrompt = null;
+
+  function initPWA() {
+    // Registra Service Worker apenas no navegador web (pula dentro do app nativo Capacitor)
+    const isNativeCapacitor = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+    if (!isNativeCapacitor && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
+      navigator.serviceWorker.register('./sw.js').catch((err) => {
+        console.warn('Service Worker não registrado:', err);
+      });
+    }
+
+    // Prompt nativo de instalação no Android Chrome
+    const installBtn = $('#btn-install-app');
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      installBtn.classList.remove('hidden');
+    });
+
+    installBtn.addEventListener('click', async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      const { outcome } = await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      installBtn.classList.add('hidden');
+      if (outcome === 'accepted') {
+        showToast('FaunaLog instalado no seu dispositivo! 🎉', 'success');
+      }
+    });
+
+    window.addEventListener('appinstalled', () => {
+      installBtn.classList.add('hidden');
+      deferredInstallPrompt = null;
+    });
+
+    // Indicador de conectividade offline
+    const offlineBadge = $('#offline-badge');
+    const syncOnlineStatus = (notify = false) => {
+      const offline = !navigator.onLine;
+      offlineBadge.classList.toggle('hidden', !offline);
+      if (notify) {
+        showToast(
+          offline
+            ? 'Sem internet — modo offline ativo, seus dados continuam salvos.'
+            : 'Conexão restabelecida!',
+          offline ? 'default' : 'success'
+        );
+      }
+    };
+    syncOnlineStatus(false);
+    window.addEventListener('online', () => syncOnlineStatus(true));
+    window.addEventListener('offline', () => syncOnlineStatus(true));
+  }
+
+  function handleLaunchShortcuts() {
+    const params = new URLSearchParams(window.location.search);
+    const viewParam = params.get('view');
+    const actionParam = params.get('action');
+    if (viewParam && ['sightings', 'trips', 'map', 'stats'].includes(viewParam)) {
+      switchView(viewParam);
+    }
+    if (actionParam === 'new') {
+      openSightingForm();
+    }
+  }
+
+  /* ==================== BOOTSTRAP ==================== */
+
+  async function init() {
+    initTheme();
+    bindEvents();
+    initPWA();
+    await DB.init();
+    await reloadData();
+    handleLaunchShortcuts();
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+})();

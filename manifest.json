@@ -1,0 +1,70 @@
+{
+  "name": "FaunaLog — Diário de Avistamentos",
+  "short_name": "FaunaLog",
+  "description": "Cadastre, fotografe e mapeie animais vistos no dia a dia ou em viagens — funciona 100% offline.",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait-primary",
+  "background_color": "#f6f3ec",
+  "theme_color": "#1b5e43",
+  "categories": ["travel", "photography", "lifestyle", "education"],
+  "icons": [
+    {
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Novo Avistamento",
+      "short_name": "Novo",
+      "description": "Registrar um animal avistado agora",
+      "url": "./?action=new",
+      "icons": [
+        {
+          "src": "assets/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Mapa de Avistamentos",
+      "short_name": "Mapa",
+      "description": "Ver o mapa interativo dos registros",
+      "url": "./?view=map",
+      "icons": [
+        {
+          "src": "assets/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}
