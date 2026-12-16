@@ -96,7 +96,38 @@
     });
   }
 
-  function switchView(viewName) {
+  function isNativeCapacitor() {
+    return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  }
+
+  const viewHistory = ['sightings'];
+  const openModalStack = [];
+  let suppressNextPopState = false;
+  let lastBackExitTime = 0;
+
+  function pushBrowserBackState() {
+    if (isNativeCapacitor()) return;
+    try {
+      window.history.pushState({ faunalog: true, ts: Date.now() }, '');
+    } catch {
+      // Ignora em contextos restritos
+    }
+  }
+
+  function popBrowserBackStateSilently() {
+    if (isNativeCapacitor()) return;
+    try {
+      if (window.history.state && window.history.state.faunalog && !window.history.state.root) {
+        suppressNextPopState = true;
+        window.history.back();
+      }
+    } catch {
+      suppressNextPopState = false;
+    }
+  }
+
+  function switchView(viewName, options = {}) {
+    const prevView = state.view;
     state.view = viewName;
     $$('.nav-btn, .mobile-nav-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.view === viewName);
@@ -104,6 +135,12 @@
     $$('.view-section').forEach((sec) => {
       sec.classList.toggle('active', sec.id === `view-${viewName}`);
     });
+
+    if (!options.fromBack && !options.initial && viewName !== prevView) {
+      viewHistory.push(viewName);
+      if (viewHistory.length > 30) viewHistory.shift();
+      pushBrowserBackState();
+    }
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
@@ -115,17 +152,131 @@
 
   function openModal(id) {
     const el = document.getElementById(id);
-    if (el) el.classList.remove('hidden');
+    if (!el) return;
+    const wasHidden = el.classList.contains('hidden');
+    el.classList.remove('hidden');
+    if (wasHidden) {
+      const idx = openModalStack.indexOf(id);
+      if (idx !== -1) openModalStack.splice(idx, 1);
+      openModalStack.push(id);
+      pushBrowserBackState();
+    }
   }
 
-  function closeModal(id) {
+  function closeModal(id, fromBack = false) {
     const el = document.getElementById(id);
-    if (el) el.classList.add('hidden');
+    if (!el || el.classList.contains('hidden')) return;
+    el.classList.add('hidden');
+    const idx = openModalStack.indexOf(id);
+    if (idx !== -1) openModalStack.splice(idx, 1);
+    if (!fromBack) {
+      popBrowserBackStateSilently();
+    }
+  }
+
+  function closeLightbox(fromBack = false) {
+    const lb = $('#photo-lightbox');
+    if (!lb || lb.classList.contains('hidden')) return;
+    lb.classList.add('hidden');
+    if (!fromBack) {
+      popBrowserBackStateSilently();
+    }
   }
 
   function closeAllModals() {
+    while (openModalStack.length > 0) {
+      const id = openModalStack.pop();
+      const el = document.getElementById(id);
+      if (el) el.classList.add('hidden');
+    }
     $$('.modal-backdrop').forEach((m) => m.classList.add('hidden'));
     $('#photo-lightbox').classList.add('hidden');
+  }
+
+  function handleBackAction() {
+    // 1. Fecha foto ampliada (lightbox)
+    const lb = $('#photo-lightbox');
+    if (lb && !lb.classList.contains('hidden')) {
+      closeLightbox(true);
+      return true;
+    }
+
+    // 2. Fecha modal mais recente
+    if (openModalStack.length > 0) {
+      const topId = openModalStack[openModalStack.length - 1];
+      closeModal(topId, true);
+      return true;
+    }
+    const visibleModal = $$('.modal-backdrop:not(.hidden)').pop();
+    if (visibleModal) {
+      visibleModal.classList.add('hidden');
+      return true;
+    }
+
+    // 3. Recolhe painel de filtros mobile, se estiver aberto
+    const filtersPanel = $('#toolbar-filters-panel');
+    const toggleFiltersBtn = $('#btn-toggle-filters');
+    if (filtersPanel && filtersPanel.classList.contains('open')) {
+      filtersPanel.classList.remove('open');
+      if (toggleFiltersBtn) {
+        toggleFiltersBtn.classList.remove('open');
+        toggleFiltersBtn.setAttribute('aria-expanded', 'false');
+      }
+      return true;
+    }
+
+    // 4. Volta para a aba/página anterior visitada
+    if (viewHistory.length > 1) {
+      viewHistory.pop();
+      const prevView = viewHistory[viewHistory.length - 1];
+      switchView(prevView, { fromBack: true });
+      return true;
+    }
+
+    // 5. Se estiver fora da aba inicial, volta para ela
+    if (state.view !== 'sightings') {
+      viewHistory[0] = 'sightings';
+      switchView('sightings', { fromBack: true });
+      return true;
+    }
+
+    return false;
+  }
+
+  function initBackNavigation() {
+    // Histórico do navegador (Windows: botão Voltar, Alt+Seta Esquerda, botão lateral do mouse; PWA Android: gesto voltar)
+    if (!isNativeCapacitor()) {
+      try {
+        window.history.replaceState({ faunalog: true, root: true }, '');
+      } catch {
+        // Ignora em contextos restritos
+      }
+
+      window.addEventListener('popstate', () => {
+        if (suppressNextPopState) {
+          suppressNextPopState = false;
+          return;
+        }
+        handleBackAction();
+      });
+    }
+
+    // Suporte ao botão/gesto Voltar nativo no Android (Capacitor @capacitor/app)
+    const capApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+    if (capApp && typeof capApp.addListener === 'function') {
+      capApp.addListener('backButton', () => {
+        const handled = handleBackAction();
+        if (!handled) {
+          const now = Date.now();
+          if (now - lastBackExitTime < 2000) {
+            capApp.exitApp();
+          } else {
+            lastBackExitTime = now;
+            showToast('Toque em voltar novamente para sair');
+          }
+        }
+      });
+    }
   }
 
   /* ==================== CARREGAMENTO DE DADOS ==================== */
@@ -624,9 +775,14 @@
   }
 
   function openLightbox(src, caption) {
+    const lb = $('#photo-lightbox');
+    const wasHidden = lb.classList.contains('hidden');
     $('#lightbox-img').src = src;
     $('#lightbox-caption').textContent = caption || '';
-    $('#photo-lightbox').classList.remove('hidden');
+    lb.classList.remove('hidden');
+    if (wasHidden) {
+      pushBrowserBackState();
+    }
   }
 
   /* ==================== MODAL: FORMULÁRIO DE AVISTAMENTO ==================== */
@@ -1216,6 +1372,8 @@
         const isOpen = filtersPanel.classList.toggle('open');
         toggleFiltersBtn.classList.toggle('open', isOpen);
         toggleFiltersBtn.setAttribute('aria-expanded', String(isOpen));
+        if (isOpen) pushBrowserBackState();
+        else popBrowserBackStateSilently();
       });
     }
 
@@ -1363,17 +1521,22 @@
 
     $$('.modal-backdrop').forEach((backdrop) => {
       backdrop.addEventListener('click', (e) => {
-        if (e.target === backdrop) backdrop.classList.add('hidden');
+        if (e.target === backdrop) closeModal(backdrop.id);
       });
     });
 
-    $('#lightbox-close').addEventListener('click', () => $('#photo-lightbox').classList.add('hidden'));
+    $('#lightbox-close').addEventListener('click', () => closeLightbox());
     $('#photo-lightbox').addEventListener('click', (e) => {
-      if (e.target === $('#photo-lightbox')) $('#photo-lightbox').classList.add('hidden');
+      if (e.target === $('#photo-lightbox')) closeLightbox();
     });
 
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeAllModals();
+      if (e.key === 'Escape') {
+        handleBackAction();
+      } else if (e.key === 'BrowserBack') {
+        e.preventDefault();
+        handleBackAction();
+      }
     });
 
     bindBackupEvents();
@@ -1385,8 +1548,7 @@
 
   function initPWA() {
     // Registra Service Worker apenas no navegador web (pula dentro do app nativo Capacitor)
-    const isNativeCapacitor = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
-    if (!isNativeCapacitor && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
+    if (!isNativeCapacitor() && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
       navigator.serviceWorker.register('./sw.js').catch((err) => {
         console.warn('Service Worker não registrado:', err);
       });
@@ -1452,6 +1614,7 @@
   async function init() {
     initTheme();
     bindEvents();
+    initBackNavigation();
     initPWA();
     await DB.init();
     await reloadData();
