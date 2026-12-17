@@ -3,7 +3,7 @@
    ========================================================= */
 
 (function () {
-  const { DB, Meta, Map: MapCtrl } = window.FaunaLog;
+  const { DB, Meta, Map: MapCtrl, Species } = window.FaunaLog;
 
   const state = {
     view: 'sightings',
@@ -130,16 +130,65 @@
 
   /* ==================== TEMA & NAVEGAÇÃO ==================== */
 
-  function initTheme() {
-    const saved = localStorage.getItem('faunalog_theme');
-    if (saved === 'dark') {
-      document.documentElement.setAttribute('data-theme', 'dark');
+  const THEME_META_COLORS = {
+    light: '#1b5e43',
+    safari: '#c45d2c',
+    botanical: '#0d7a5f',
+    dark: '#0b120f'
+  };
+
+  function applyTheme(themeName) {
+    const valid = ['light', 'safari', 'botanical', 'dark'];
+    const theme = valid.includes(themeName) ? themeName : 'light';
+
+    if (theme === 'light') {
+      document.documentElement.removeAttribute('data-theme');
+    } else {
+      document.documentElement.setAttribute('data-theme', theme);
     }
-    $('#btn-theme').addEventListener('click', () => {
-      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-      const next = isDark ? 'light' : 'dark';
-      document.documentElement.setAttribute('data-theme', next);
-      localStorage.setItem('faunalog_theme', next);
+    localStorage.setItem('faunalog_theme', theme);
+
+    $$('.theme-option').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.themeValue === theme);
+    });
+
+    const color = THEME_META_COLORS[theme] || '#1b5e43';
+    $$('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', color));
+  }
+
+  function closeThemeMenu() {
+    const menu = $('#theme-menu');
+    const btn = $('#btn-theme');
+    if (menu) menu.classList.add('hidden');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+
+  function initTheme() {
+    const saved = localStorage.getItem('faunalog_theme') || 'light';
+    applyTheme(saved);
+
+    const btn = $('#btn-theme');
+    const menu = $('#theme-menu');
+
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = menu.classList.contains('hidden');
+      menu.classList.toggle('hidden', !willOpen);
+      btn.setAttribute('aria-expanded', String(willOpen));
+    });
+
+    $$('.theme-option').forEach((opt) => {
+      opt.addEventListener('click', (e) => {
+        e.stopPropagation();
+        applyTheme(opt.dataset.themeValue);
+        closeThemeMenu();
+      });
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#theme-picker-wrap')) {
+        closeThemeMenu();
+      }
     });
   }
 
@@ -241,6 +290,13 @@
   }
 
   function handleBackAction() {
+    // 0. Fecha menu de temas, se aberto
+    const themeMenu = $('#theme-menu');
+    if (themeMenu && !themeMenu.classList.contains('hidden')) {
+      closeThemeMenu();
+      return true;
+    }
+
     // 1. Fecha foto ampliada (lightbox)
     const lb = $('#photo-lightbox');
     if (lb && !lb.classList.contains('hidden')) {
@@ -545,7 +601,7 @@
         const iucn = s.conservation || 'NE';
 
         return `
-          <article class="sighting-card" data-id="${escapeHTML(s.id)}">
+          <article class="sighting-card ${photo ? 'has-photo' : ''}" data-id="${escapeHTML(s.id)}">
             <div class="card-media">
               ${
                 photo
@@ -565,6 +621,21 @@
                 </button>
               </div>
               ${
+                photo
+                  ? `<div class="card-photo-overlay">
+                       <div>
+                         <h3 class="card-title">${escapeHTML(s.name)}</h3>
+                         ${s.scientificName ? `<p class="card-scientific">${escapeHTML(s.scientificName)}</p>` : ''}
+                       </div>
+                       ${
+                         iucn !== 'NE'
+                           ? `<span class="pill-iucn iucn-${escapeHTML(iucn)}" title="${escapeHTML(Meta.conservation[iucn] || iucn)}">${escapeHTML(iucn)}</span>`
+                           : ''
+                       }
+                     </div>`
+                  : ''
+              }
+              ${
                 s.photos && s.photos.length > 1
                   ? `<span class="photo-count-badge">📷 ${s.photos.length}</span>`
                   : ''
@@ -572,7 +643,7 @@
             </div>
 
             <div class="card-body">
-              <div class="card-title-row">
+              <div class="card-title-row card-title-row-body">
                 <div>
                   <h3 class="card-title">${escapeHTML(s.name)}</h3>
                   ${
@@ -756,8 +827,11 @@
               : ''
           }
 
+          <div id="detail-wiki-box" class="wiki-summary-box hidden"></div>
+
           <div class="detail-actions">
             <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn btn-secondary btn-sm" id="detail-wiki-btn">📖 Saiba mais</button>
               ${
                 hasCoords
                   ? `<button class="btn btn-secondary btn-sm" id="detail-goto-map">🗺️ Ver no Mapa</button>`
@@ -791,6 +865,34 @@
       await toggleFavorite(s.id);
       openDetailModal(s.id);
     });
+
+    const wikiBtn = $('#detail-wiki-btn');
+    const wikiBox = $('#detail-wiki-box');
+    if (wikiBtn && wikiBox && Species) {
+      wikiBtn.addEventListener('click', async () => {
+        if (!wikiBox.classList.contains('hidden') && wikiBox.dataset.loaded === '1') {
+          wikiBox.classList.add('hidden');
+          return;
+        }
+        if (!navigator.onLine) {
+          showToast('Conecte-se à internet para ler o resumo da Wikipédia.');
+          return;
+        }
+        wikiBox.classList.remove('hidden');
+        wikiBox.innerHTML = `<p style="margin:0;color:var(--text-muted)">🔎 Buscando ficha educativa na Wikipédia...</p>`;
+        const info = await Species.getWikiSummary(s.scientificName, s.name);
+        if (info) {
+          wikiBox.dataset.loaded = '1';
+          wikiBox.innerHTML = `
+            <h4>📖 ${escapeHTML(info.title)}</h4>
+            <p>${escapeHTML(info.extract)}</p>
+            <a href="${escapeHTML(info.url)}" target="_blank" rel="noopener noreferrer">Ler artigo completo na Wikipédia ↗</a>
+          `;
+        } else {
+          wikiBox.innerHTML = `<p style="margin:0;color:var(--text-muted)">Não encontramos um artigo em português para esta espécie na Wikipédia. Tente conferir o nome científico!</p>`;
+        }
+      });
+    }
 
     const gotoMap = $('#detail-goto-map');
     if (gotoMap) {
@@ -1037,13 +1139,13 @@
               </div>
 
               <div class="trip-actions">
-                <div style="display:flex;gap:6px">
-                  <button class="btn btn-primary btn-xs" data-trip-view="${escapeHTML(trip.id)}">Ver animais</button>
+                <div>
+                  <button class="btn btn-primary btn-xs" data-trip-view="${escapeHTML(trip.id)}">🐾 Ver animais</button>
                   <button class="btn btn-secondary btn-xs" data-trip-add="${escapeHTML(trip.id)}">+ Registrar</button>
                 </div>
-                <div style="display:flex;gap:4px">
-                  <button class="btn btn-ghost btn-xs" data-trip-edit="${escapeHTML(trip.id)}">Editar</button>
-                  <button class="btn btn-ghost btn-xs" data-trip-delete="${escapeHTML(trip.id)}" style="color:var(--danger)">Excluir</button>
+                <div>
+                  <button class="btn btn-ghost btn-xs" data-trip-edit="${escapeHTML(trip.id)}">✏️ Editar</button>
+                  <button class="btn btn-ghost btn-xs" data-trip-delete="${escapeHTML(trip.id)}" style="color:var(--danger)">🗑️ Excluir</button>
                 </div>
               </div>
             </div>
@@ -1495,6 +1597,7 @@
 
     // Formulário de avistamento & upload de fotos
     $('#sighting-form').addEventListener('submit', saveSightingFromForm);
+    bindSpeciesHelperEvents();
 
     const dropzone = $('#photo-dropzone');
     const photoInput = $('#field-photos');
@@ -1595,6 +1698,270 @@
     });
 
     bindBackupEvents();
+  }
+
+  /* ==================== GUIA VISUAL & AUTOCOMPLETAR DE ESPÉCIES ==================== */
+
+  let acTimer = null;
+  let acSeq = 0;
+  let guideState = {
+    category: 'ave',
+    lat: null,
+    lng: null,
+    query: ''
+  };
+  let guideTimer = null;
+  let guideSeq = 0;
+
+  function applySpeciesSuggestion(item) {
+    if (!item) return;
+    $('#field-name').value = item.name || '';
+    if (item.scientificName) $('#field-scientific').value = item.scientificName;
+    if (item.category && Meta.categories.some((c) => c.id === item.category)) {
+      $('#field-category').value = item.category;
+    }
+    if (item.conservation && item.conservation !== 'NE') {
+      $('#field-conservation').value = item.conservation;
+    }
+    hideAutocomplete();
+    closeModal('modal-species-guide');
+    showToast(`Espécie preenchida: ${item.name}!`, 'success');
+  }
+
+  function hideAutocomplete() {
+    const dd = $('#species-autocomplete');
+    if (dd) {
+      dd.classList.add('hidden');
+      dd.innerHTML = '';
+    }
+  }
+
+  function renderGuideCategories() {
+    const container = $('#guide-category-tabs');
+    if (!container) return;
+    container.innerHTML = Meta.categories
+      .map(
+        (c) => `
+          <button type="button" class="cat-chip ${guideState.category === c.id ? 'active' : ''}" data-guide-cat="${c.id}">
+            ${c.emoji} ${c.label}
+          </button>
+        `
+      )
+      .join('');
+
+    container.querySelectorAll('.cat-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        guideState.category = btn.dataset.guideCat;
+        guideState.query = '';
+        $('#guide-search-input').value = '';
+        renderGuideCategories();
+        loadGuideSpecies();
+      });
+    });
+  }
+
+  async function loadGuideSpecies() {
+    const grid = $('#guide-species-grid');
+    const statusEl = $('#guide-location-status');
+    if (!grid || !Species) return;
+
+    const mySeq = ++guideSeq;
+
+    if (!navigator.onLine) {
+      grid.innerHTML = `
+        <div class="guide-state-msg">
+          <div style="font-size:2rem;margin-bottom:6px">📡</div>
+          <strong>Você está sem internet no momento.</strong><br/>
+          A busca de sugestões precisa de conexão, mas você pode salvar seu avistamento agora e identificar depois!
+        </div>
+      `;
+      return;
+    }
+
+    const q = guideState.query.trim();
+    const hasCoords =
+      typeof guideState.lat === 'number' && !isNaN(guideState.lat) &&
+      typeof guideState.lng === 'number' && !isNaN(guideState.lng);
+
+    if (statusEl) {
+      if (q.length >= 2) {
+        statusEl.textContent = `Buscando espécies com "${q}" no iNaturalist...`;
+      } else if (hasCoords) {
+        statusEl.textContent = `📍 Espécies reais observadas perto de você (raio de 40 km)`;
+      } else {
+        statusEl.textContent = `🇧🇷 Espécies mais observadas no Brasil — toque em "Perto de mim" para filtrar pelo seu GPS`;
+      }
+    }
+
+    grid.innerHTML = `<div class="guide-state-msg">🔎 Carregando fotos de espécies...</div>`;
+
+    try {
+      const items =
+        q.length >= 2
+          ? await Species.searchTaxa(q)
+          : await Species.getSuggestedSpecies({
+              lat: hasCoords ? guideState.lat : null,
+              lng: hasCoords ? guideState.lng : null,
+              category: guideState.category
+            });
+
+      if (mySeq !== guideSeq) return;
+
+      if (!items.length) {
+        grid.innerHTML = `
+          <div class="guide-state-msg">
+            Nenhuma espécie encontrada para este filtro. Tente trocar o grupo acima ou buscar outro nome.
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = items
+        .map((sp, idx) => {
+          const cat = Meta.getCategory(sp.category);
+          return `
+            <button type="button" class="guide-card" data-guide-idx="${idx}">
+              ${
+                sp.photo
+                  ? `<img src="${escapeHTML(sp.photo)}" alt="${escapeHTML(sp.name)}" loading="lazy" />`
+                  : `<div style="aspect-ratio:4/3;display:grid;place-items:center;font-size:2.4rem;background:var(--bg-subtle)">${cat.emoji}</div>`
+              }
+              <div class="guide-card-body">
+                <div class="guide-card-name">${escapeHTML(sp.name)}</div>
+                <div class="guide-card-sci">${escapeHTML(sp.scientificName)}</div>
+                <div class="guide-card-pick">✓ É este!</div>
+              </div>
+            </button>
+          `;
+        })
+        .join('');
+
+      grid.querySelectorAll('.guide-card').forEach((card) => {
+        card.addEventListener('click', () => {
+          const picked = items[Number(card.dataset.guideIdx)];
+          applySpeciesSuggestion(picked);
+        });
+      });
+    } catch (err) {
+      if (mySeq !== guideSeq) return;
+      console.warn('Erro ao consultar iNaturalist:', err);
+      grid.innerHTML = `
+        <div class="guide-state-msg">
+          Não foi possível carregar as sugestões agora. Verifique sua conexão e tente novamente.
+        </div>
+      `;
+    }
+  }
+
+  function bindSpeciesHelperEvents() {
+    if (!Species) return;
+
+    const nameInput = $('#field-name');
+    const dropdown = $('#species-autocomplete');
+
+    // Autocompletar inteligente ao digitar o nome do animal
+    nameInput.addEventListener('input', () => {
+      clearTimeout(acTimer);
+      const q = nameInput.value.trim();
+      if (q.length < 2 || !navigator.onLine) {
+        hideAutocomplete();
+        return;
+      }
+
+      acTimer = setTimeout(async () => {
+        const mySeq = ++acSeq;
+        dropdown.classList.remove('hidden');
+        dropdown.innerHTML = `<div class="ac-status">🔎 Buscando espécies...</div>`;
+        try {
+          const items = await Species.searchTaxa(q);
+          if (mySeq !== acSeq) return;
+          if (!items.length) {
+            hideAutocomplete();
+            return;
+          }
+          dropdown.innerHTML = items
+            .map((sp, idx) => {
+              const cat = Meta.getCategory(sp.category);
+              return `
+                <button type="button" class="ac-item" data-ac-idx="${idx}">
+                  ${
+                    sp.photo
+                      ? `<img class="ac-thumb" src="${escapeHTML(sp.photo)}" alt="${escapeHTML(sp.name)}" />`
+                      : `<div class="ac-thumb">${cat.emoji}</div>`
+                  }
+                  <div class="ac-info">
+                    <div class="ac-name">${escapeHTML(sp.name)}</div>
+                    <div class="ac-sci">${escapeHTML(sp.scientificName)} · ${cat.emoji} ${cat.label}</div>
+                  </div>
+                </button>
+              `;
+            })
+            .join('');
+
+          dropdown.querySelectorAll('.ac-item').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              applySpeciesSuggestion(items[Number(btn.dataset.acIdx)]);
+            });
+          });
+        } catch {
+          if (mySeq === acSeq) hideAutocomplete();
+        }
+      }, 360);
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.autocomplete-wrap')) {
+        hideAutocomplete();
+      }
+    });
+
+    // Botão "Sugerir espécies" -> abre o Guia Visual com Fotos
+    $('#btn-open-species-guide').addEventListener('click', () => {
+      const formCat = $('#field-category').value;
+      const lat = parseFloat($('#field-lat').value);
+      const lng = parseFloat($('#field-lng').value);
+
+      guideState.category = Meta.categories.some((c) => c.id === formCat) ? formCat : 'ave';
+      guideState.lat = !isNaN(lat) ? lat : null;
+      guideState.lng = !isNaN(lng) ? lng : null;
+      guideState.query = '';
+      $('#guide-search-input').value = '';
+
+      renderGuideCategories();
+      openModal('modal-species-guide');
+      loadGuideSpecies();
+    });
+
+    // Busca textual dentro do Guia Visual
+    $('#guide-search-input').addEventListener('input', (e) => {
+      clearTimeout(guideTimer);
+      guideState.query = e.target.value;
+      guideTimer = setTimeout(() => loadGuideSpecies(), 400);
+    });
+
+    // Botão "Perto de mim" dentro do Guia Visual (usa GPS e já preenche no formulário também!)
+    $('#btn-guide-gps').addEventListener('click', () => {
+      if (!navigator.geolocation) {
+        showToast('GPS não disponível neste dispositivo.');
+        return;
+      }
+      showToast('Obtendo localização GPS para sugerir animais da sua região...');
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const lat = Number(pos.coords.latitude.toFixed(5));
+          const lng = Number(pos.coords.longitude.toFixed(5));
+          guideState.lat = lat;
+          guideState.lng = lng;
+          $('#field-lat').value = lat;
+          $('#field-lng').value = lng;
+          MapCtrl.setPickerCoords($('#picker-map-container'), lat, lng);
+          loadGuideSpecies();
+          showToast('Mostrando espécies vistas perto de você!', 'success');
+        },
+        () => showToast('Não foi possível obter o GPS. Mostrando espécies comuns no Brasil.'),
+        { enableHighAccuracy: true, timeout: 8000 }
+      );
+    });
   }
 
   /* ==================== PWA (INSTALAÇÃO ANDROID & OFFLINE) ==================== */
