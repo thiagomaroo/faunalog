@@ -534,10 +534,10 @@
 
         <div class="backup-card">
           <div>
-            <h4>Exportar Backup Completo (JSON)</h4>
-            <p>Salva todas as viagens, avistamentos e fotos em um único arquivo para guardar ou transferir de computador.</p>
+            <h4>Salvar / Enviar Backup Completo (JSON)</h4>
+            <p>Inclui todos os álbuns, avistamentos e fotos. No Android, permite salvar no aparelho ou enviar direto para o <strong>Google Drive</strong>, WhatsApp ou e-mail.</p>
           </div>
-          <button class="btn btn-primary btn-sm" id="btn-export-json">Baixar JSON</button>
+          <button class="btn btn-primary btn-sm" id="btn-export-json">Exportar JSON</button>
         </div>
 
         <div class="backup-card">
@@ -545,17 +545,17 @@
             <h4>Exportar Planilha (CSV)</h4>
             <p>Compatível com Excel e Google Sheets (nomes, datas, locais, coordenadas e observações).</p>
           </div>
-          <button class="btn btn-secondary btn-sm" id="btn-export-csv">Baixar CSV</button>
+          <button class="btn btn-secondary btn-sm" id="btn-export-csv">Exportar CSV</button>
         </div>
 
         <div class="backup-card">
           <div>
-            <h4>Importar Backup (JSON)</h4>
-            <p>Restaura ou mescla dados de um arquivo JSON exportado anteriormente.</p>
+            <h4>Restaurar Backup (JSON)</h4>
+            <p>Escolha um arquivo JSON salvo no celular ou no Google Drive para restaurar ou mesclar seus dados.</p>
           </div>
           <label class="btn btn-secondary btn-sm file-btn">
             Escolher JSON
-            <input type="file" id="input-import-json" accept="application/json,.json" hidden />
+            <input type="file" id="input-import-json" accept="application/json,.json,*/*" hidden />
           </label>
         </div>
 

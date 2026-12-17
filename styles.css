@@ -655,7 +655,7 @@ button {
 
 .sightings-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr));
   gap: 20px;
 }
 
@@ -973,7 +973,7 @@ button {
 
 .trips-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
   gap: 20px;
 }
 
@@ -1082,8 +1082,16 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 8px;
+}
+
+.trip-actions > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 /* ==================== MAP VIEW ==================== */
@@ -2159,5 +2167,29 @@ button {
     width: 100%;
     min-width: 0;
     aspect-ratio: 4 / 3;
+  }
+  .trip-card-body {
+    padding: 14px;
+  }
+  .trip-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .trip-actions > div:first-child {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .trip-actions > div:last-child {
+    justify-content: flex-end;
+    padding-top: 4px;
+    border-top: 1px dashed var(--border);
+  }
+  .backup-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .backup-card .btn {
+    width: 100%;
   }
 }
