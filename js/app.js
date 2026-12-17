@@ -69,7 +69,53 @@
     }, 2900);
   }
 
-  function downloadFile(content, filename, mimeType) {
+  async function exportFile(content, filename, mimeType, label = 'Backup FaunaLog') {
+    const plugins = window.Capacitor && window.Capacitor.Plugins;
+
+    // 1. Android / iOS nativo via Capacitor (Filesystem + Share -> permite salvar local ou no Google Drive!)
+    if (isNativeCapacitor() && plugins && plugins.Filesystem) {
+      try {
+        await plugins.Filesystem.writeFile({
+          path: filename,
+          data: content,
+          directory: 'CACHE',
+          encoding: 'utf8'
+        });
+        const uriResult = await plugins.Filesystem.getUri({
+          path: filename,
+          directory: 'CACHE'
+        });
+
+        if (plugins.Share && typeof plugins.Share.share === 'function') {
+          await plugins.Share.share({
+            title: label,
+            text: `Arquivo de backup do FaunaLog (${filename})`,
+            url: uriResult.uri,
+            dialogTitle: 'Salvar ou enviar backup (Drive, Arquivos, WhatsApp...)'
+          });
+          return 'shared';
+        }
+      } catch (err) {
+        // Se usuário cancelar o compartilhamento, não é erro; caso falhe, tenta salvar em Documents
+        if (err && /cancel/i.test(String(err.message || err))) {
+          return 'cancelled';
+        }
+        try {
+          await plugins.Filesystem.writeFile({
+            path: `FaunaLog/${filename}`,
+            data: content,
+            directory: 'DOCUMENTS',
+            encoding: 'utf8',
+            recursive: true
+          });
+          return 'documents';
+        } catch (err2) {
+          console.error('Erro ao salvar via Capacitor Filesystem:', err2);
+        }
+      }
+    }
+
+    // 2. Navegador Web / PWA
     const blob = new Blob([content], { type: mimeType });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -79,6 +125,7 @@
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return 'downloaded';
   }
 
   /* ==================== TEMA & NAVEGAÇÃO ==================== */
@@ -1302,15 +1349,23 @@
     $('#btn-export-json').addEventListener('click', async () => {
       const json = await DB.exportJSON();
       const stamp = new Date().toISOString().slice(0, 10);
-      downloadFile(json, `faunalog-backup-${stamp}.json`, 'application/json');
-      showToast('Backup JSON baixado!', 'success');
+      const res = await exportFile(json, `faunalog-backup-${stamp}.json`, 'application/json', 'Backup FaunaLog (JSON)');
+      if (res === 'documents') {
+        showToast('Backup salvo em Documentos/FaunaLog!', 'success');
+      } else if (res !== 'cancelled') {
+        showToast('Backup JSON pronto!', 'success');
+      }
     });
 
     $('#btn-export-csv').addEventListener('click', async () => {
       const csv = await DB.exportCSV();
       const stamp = new Date().toISOString().slice(0, 10);
-      downloadFile(csv, `faunalog-avistamentos-${stamp}.csv`, 'text/csv;charset=utf-8');
-      showToast('Planilha CSV baixada!', 'success');
+      const res = await exportFile(csv, `faunalog-avistamentos-${stamp}.csv`, 'text/csv;charset=utf-8', 'Planilha FaunaLog (CSV)');
+      if (res === 'documents') {
+        showToast('Planilha salva em Documentos/FaunaLog!', 'success');
+      } else if (res !== 'cancelled') {
+        showToast('Planilha CSV pronta!', 'success');
+      }
     });
 
     $('#input-import-json').addEventListener('change', async (e) => {
