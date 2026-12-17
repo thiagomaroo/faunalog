@@ -28,6 +28,24 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <!-- Tela de Abertura (3 segundos — toque em qualquer lugar para pular) -->
+  <div class="splash-screen" id="splash-screen" role="status" aria-label="Carregando FaunaLog">
+    <img class="splash-art" src="assets/splash-art.jpg" alt="" aria-hidden="true" />
+    <div class="splash-overlay">
+      <div class="splash-top">
+        <div class="splash-brand-title">FaunaLog</div>
+        <div class="splash-brand-sub">Diário de Avistamentos de Fauna</div>
+      </div>
+      <div class="splash-bottom">
+        <div class="splash-progress-track">
+          <div class="splash-progress-fill"></div>
+        </div>
+        <div class="splash-credit">Idealizado por <strong>Prof. Thiago Martini Alves</strong> · @thiago_martini</div>
+        <div class="splash-skip-hint">Toque para entrar</div>
+      </div>
+    </div>
+  </div>
+
   <!-- Cabeçalho Principal -->
   <header class="app-header">
     <div class="header-inner">
@@ -75,6 +93,9 @@
         </button>
         <button class="icon-btn" id="btn-backup" title="Backup, Exportação e Dados" aria-label="Backup e Exportação">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        </button>
+        <button class="icon-btn" id="btn-about" title="Sobre e Créditos" aria-label="Sobre e Créditos">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
         </button>
         <div class="theme-picker-wrap" id="theme-picker-wrap">
           <button class="icon-btn" id="btn-theme" title="Escolher tema de cores" aria-label="Escolher tema de cores" aria-expanded="false" aria-controls="theme-menu">
@@ -292,6 +313,12 @@
         <!-- Renderizado dinamicamente -->
       </div>
     </section>
+
+    <footer class="app-footer">
+      <button type="button" class="footer-credit-btn" id="footer-about-link">
+        FaunaLog · Idealizado por <strong>Prof. Thiago Martini Alves</strong> · @thiago_martini
+      </button>
+    </footer>
   </main>
 
   <!-- ==================== MODAL: DETALHES DO AVISTAMENTO ==================== -->
@@ -625,6 +652,65 @@
 
         <div id="guide-species-grid" class="guide-grid">
           <!-- Cards de sugestão com fotos reais -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: SOBRE & CRÉDITOS ==================== -->
+  <div class="modal-backdrop hidden" id="modal-about" role="dialog" aria-modal="true" aria-labelledby="about-modal-title">
+    <div class="modal modal-md">
+      <div class="modal-header">
+        <h2 id="about-modal-title">Sobre o FaunaLog</h2>
+        <button class="modal-close" data-close="modal-about" aria-label="Fechar">&times;</button>
+      </div>
+      <div class="modal-body about-body">
+        <div class="about-hero">
+          <img src="assets/icon-192.png" alt="Ícone FaunaLog" class="about-app-icon" />
+          <div>
+            <h3>FaunaLog</h3>
+            <p>Diário de Avistamentos de Fauna · Versão 1.0</p>
+          </div>
+        </div>
+
+        <div class="about-author-card">
+          <div class="about-author-label">Idealização &amp; Autoria</div>
+          <div class="about-author-name">Prof. Thiago Martini Alves</div>
+          <div class="about-author-role">Biólogo com Pós-Graduação em Infectologia</div>
+          <a class="btn btn-primary btn-sm about-social-btn" href="https://instagram.com/thiago_martini" target="_blank" rel="noopener noreferrer">
+            📸 Instagram @thiago_martini ↗
+          </a>
+        </div>
+
+        <p class="about-footnote">
+          Sugestões de espécies via base pública <strong>iNaturalist</strong>, resumos educativos pela <strong>Wikipédia</strong> e mapas por <strong>OpenStreetMap</strong>. Todos os seus dados ficam salvos localmente no dispositivo.
+        </p>
+
+        <div class="about-actions-row">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-open-tutorial">🧭 Ver Tutorial Interativo</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: TUTORIAL INTERATIVO (4 PASSOS) ==================== -->
+  <div class="modal-backdrop hidden" id="modal-tutorial" role="dialog" aria-modal="true" aria-labelledby="tutorial-title">
+    <div class="modal modal-md">
+      <div class="tutorial-shell">
+        <div class="tutorial-topbar">
+          <span class="tutorial-step-badge" id="tutorial-step-badge">Passo 1 de 4</span>
+          <button type="button" class="link-btn" id="btn-tutorial-skip">Pular</button>
+        </div>
+
+        <div class="tutorial-stage" id="tutorial-stage">
+          <!-- Renderizado dinamicamente -->
+        </div>
+
+        <div class="tutorial-dots" id="tutorial-dots" aria-hidden="true"></div>
+
+        <div class="tutorial-footer">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-tutorial-prev">← Anterior</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-tutorial-next">Próximo →</button>
         </div>
       </div>
     </div>
