@@ -2,8 +2,8 @@
    FaunaLog — Service Worker (Suporte Offline Completo PWA)
    ========================================================= */
 
-const CACHE_NAME = 'faunalog-shell-v5';
-const RUNTIME_CACHE = 'faunalog-runtime-v5';
+const CACHE_NAME = 'faunalog-shell-v10';
+const RUNTIME_CACHE = 'faunalog-runtime-v10';
 
 const APP_SHELL = [
   './',
@@ -12,6 +12,7 @@ const APP_SHELL = [
   './manifest.json',
   './js/seed.js',
   './js/db.js',
+  './js/species.js',
   './js/map.js',
   './js/app.js',
   './assets/icon-192.png',

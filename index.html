@@ -336,15 +336,25 @@
           </div>
         </div>
 
+        <!-- Ajuda para identificar a espécie (Sem burocracia) -->
+        <div class="species-helper-banner">
+          <div class="species-helper-text">
+            <strong>Não sabe qual é o animal?</strong>
+            <span>Veja fotos das espécies mais vistas por aqui ou comece a digitar o nome.</span>
+          </div>
+          <button type="button" class="btn btn-primary btn-xs" id="btn-open-species-guide">🔍 Sugerir espécies</button>
+        </div>
+
         <!-- Identificação -->
         <div class="form-grid-2">
-          <div class="form-group">
+          <div class="form-group autocomplete-wrap">
             <label class="form-label" for="field-name">Nome Popular *</label>
-            <input type="text" id="field-name" required placeholder="Ex: Onça-pintada, Arara-azul, Baleia-jubarte" />
+            <input type="text" id="field-name" required autocomplete="off" placeholder="Ex: Sabiá-laranjeira, Onça-pintada, Sagui..." />
+            <div class="autocomplete-dropdown hidden" id="species-autocomplete" role="listbox"></div>
           </div>
           <div class="form-group">
             <label class="form-label" for="field-scientific">Nome Científico</label>
-            <input type="text" id="field-scientific" placeholder="Ex: Panthera onca" />
+            <input type="text" id="field-scientific" placeholder="Preenchido automaticamente ou digite" />
           </div>
         </div>
 
@@ -590,6 +600,36 @@
     </div>
   </div>
 
+  <!-- ==================== MODAL: GUIA VISUAL DE ESPÉCIES (iNaturalist) ==================== -->
+  <div class="modal-backdrop hidden" id="modal-species-guide" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2 id="guide-modal-title">Qual animal você avistou?</h2>
+          <p class="guide-subtitle" id="guide-location-status">Mostrando espécies comuns no Brasil</p>
+        </div>
+        <button class="modal-close" data-close="modal-species-guide" aria-label="Fechar">&times;</button>
+      </div>
+      <div class="modal-body guide-body">
+        <div class="guide-search-row">
+          <div class="search-box">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" id="guide-search-input" placeholder="Buscar por nome (ex: beija-flor, lagarto, borboleta)..." autocomplete="off" />
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-guide-gps">📍 Perto de mim</button>
+        </div>
+
+        <div class="category-chips guide-cat-chips" id="guide-category-tabs" role="tablist">
+          <!-- Renderizado dinamicamente -->
+        </div>
+
+        <div id="guide-species-grid" class="guide-grid">
+          <!-- Cards de sugestão com fotos reais -->
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Lightbox de Foto em Tela Cheia -->
   <div class="lightbox hidden" id="photo-lightbox" role="dialog" aria-modal="true">
     <button class="lightbox-close" id="lightbox-close" aria-label="Fechar foto">&times;</button>
@@ -629,6 +669,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="js/seed.js"></script>
   <script src="js/db.js"></script>
+  <script src="js/species.js"></script>
   <script src="js/map.js"></script>
   <script src="js/app.js"></script>
 </body>
