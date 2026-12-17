@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-android-apk:
     runs-on: ubuntu-latest
@@ -42,9 +45,19 @@ jobs:
       - name: Preparar FaunaLog.apk
         run: mkdir -p release-output && cp android/app/build/outputs/apk/debug/app-debug.apk release-output/FaunaLog.apk
 
-      - name: Publicar APK para download
+      - name: Publicar APK nos Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: FaunaLog-APK
           path: release-output/FaunaLog.apk
           retention-days: 30
+
+      - name: Publicar Link Direto Publico (GitHub Release)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: FaunaLog (Android APK)
+          body: |
+            Baixe abaixo o arquivo **FaunaLog.apk** para instalar no seu celular Android (gratuito, offline e sem anúncios).
+          files: release-output/FaunaLog.apk
+          make_latest: true
