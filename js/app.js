@@ -1520,6 +1520,12 @@
     $('#btn-fab-new').addEventListener('click', () => openSightingForm());
     $('#btn-empty-add').addEventListener('click', () => openSightingForm());
     $('#btn-new-trip').addEventListener('click', () => openTripForm());
+    $('#btn-about').addEventListener('click', () => openModal('modal-about'));
+    $('#footer-about-link').addEventListener('click', () => openModal('modal-about'));
+    $('#btn-open-tutorial').addEventListener('click', () => {
+      closeModal('modal-about');
+      openTutorial(0);
+    });
 
     // Filtros da galeria (com painel retrátil no celular)
     const toggleFiltersBtn = $('#btn-toggle-filters');
@@ -1698,6 +1704,118 @@
     });
 
     bindBackupEvents();
+    bindTutorialEvents();
+  }
+
+  /* ==================== TUTORIAL INTERATIVO (4 PASSOS) ==================== */
+
+  const TUTORIAL_SEEN_KEY = 'faunalog_tour_seen_v1';
+  const TUTORIAL_STEPS = [
+    {
+      emoji: '🐾',
+      title: 'Bem-vindo ao FaunaLog!',
+      desc: 'Seu diário pessoal de avistamentos de fauna — para registrar animais no quintal, parques, trilhas ou viagens.',
+      tips: [
+        '📱 Funciona 100% offline: suas fotos e anotações ficam salvas direto no aparelho.',
+        '🎨 Toque no ícone de paleta no topo para escolher entre 4 temas (incluindo Selva Noturna).'
+      ]
+    },
+    {
+      emoji: '📷',
+      title: 'Registre em segundos com foto e GPS',
+      desc: 'Toque no botão verde "+" no centro da barra inferior para salvar um novo avistamento.',
+      tips: [
+        '📸 Use "Tirar Foto" para fotografar na hora ou adicione várias fotos da galeria.',
+        '🏡 Escolha o contexto em 1 toque (Em casa, Parque, Trilha ou Viagem).',
+        '📍 Marque o ponto no mapa clicando nele ou usando o botão "Usar meu GPS".'
+      ]
+    },
+    {
+      emoji: '🔍',
+      title: 'Guia Visual de Espécies + Wikipédia',
+      desc: 'Não reconheceu o animal? Deixe o FaunaLog sugerir as espécies mais prováveis para você.',
+      tips: [
+        '🖼️ Toque em "Sugerir espécies" no cadastro para ver fotos reais de animais vistos na sua região.',
+        '⌨️ Ao digitar o nome popular, o app já sugere o nome científico e o status de conservação (IUCN).',
+        '📖 Nos detalhes do animal, toque em "Saiba mais" para ler um resumo na Wikipédia.'
+      ]
+    },
+    {
+      emoji: '🗺️',
+      title: 'Álbuns, Mapa, Lista de Vida e Backup',
+      desc: 'Explore sua coleção como um verdadeiro caderno de campo naturalista.',
+      tips: [
+        '📚 Agrupe registros em Álbuns (como "Quintal de Casa" ou "Pantanal 2026").',
+        '📊 Acompanhe sua Lista de Vida completa na aba "Resumo" e visualize seus pins no "Mapa".',
+        '☁️ Toque em "⬇️ → Exportar JSON" para salvar seu backup no Google Drive ou transferir de celular!'
+      ]
+    }
+  ];
+
+  let tutorialIndex = 0;
+
+  function renderTutorialStep() {
+    const step = TUTORIAL_STEPS[tutorialIndex];
+    $('#tutorial-step-badge').textContent = `Passo ${tutorialIndex + 1} de ${TUTORIAL_STEPS.length}`;
+    $('#tutorial-stage').innerHTML = `
+      <div class="tutorial-visual">${step.emoji}</div>
+      <h3 id="tutorial-title">${escapeHTML(step.title)}</h3>
+      <p>${escapeHTML(step.desc)}</p>
+      <ul class="tutorial-tips">
+        ${step.tips.map((t) => `<li><span>${escapeHTML(t)}</span></li>`).join('')}
+      </ul>
+    `;
+
+    $('#tutorial-dots').innerHTML = TUTORIAL_STEPS.map(
+      (_, i) => `<span class="tutorial-dot ${i === tutorialIndex ? 'active' : ''}"></span>`
+    ).join('');
+
+    $('#btn-tutorial-prev').style.visibility = tutorialIndex === 0 ? 'hidden' : 'visible';
+    $('#btn-tutorial-next').textContent =
+      tutorialIndex === TUTORIAL_STEPS.length - 1 ? 'Começar! ✓' : 'Próximo →';
+  }
+
+  function openTutorial(startAt = 0) {
+    tutorialIndex = startAt;
+    renderTutorialStep();
+    openModal('modal-tutorial');
+  }
+
+  function finishTutorial() {
+    try {
+      localStorage.setItem(TUTORIAL_SEEN_KEY, '1');
+    } catch {
+      // Ignora
+    }
+    closeModal('modal-tutorial');
+  }
+
+  function bindTutorialEvents() {
+    $('#btn-tutorial-prev').addEventListener('click', () => {
+      if (tutorialIndex > 0) {
+        tutorialIndex--;
+        renderTutorialStep();
+      }
+    });
+    $('#btn-tutorial-next').addEventListener('click', () => {
+      if (tutorialIndex < TUTORIAL_STEPS.length - 1) {
+        tutorialIndex++;
+        renderTutorialStep();
+      } else {
+        finishTutorial();
+      }
+    });
+    $('#btn-tutorial-skip').addEventListener('click', finishTutorial);
+  }
+
+  function maybeShowFirstRunTutorial() {
+    try {
+      if (!localStorage.getItem(TUTORIAL_SEEN_KEY)) {
+        openTutorial(0);
+      }
+    } catch {
+      // Ignora
+    }
   }
 
   /* ==================== GUIA VISUAL & AUTOCOMPLETAR DE ESPÉCIES ==================== */
@@ -2031,6 +2149,29 @@
     }
   }
 
+  function initSplashScreen(onFinished) {
+    const splash = $('#splash-screen');
+    if (!splash) {
+      if (onFinished) onFinished();
+      return;
+    }
+    let closed = false;
+    const dismiss = () => {
+      if (closed) return;
+      closed = true;
+      splash.classList.add('fade-out');
+      setTimeout(() => {
+        splash.remove();
+        if (onFinished) onFinished();
+      }, 420);
+    };
+    const timer = setTimeout(dismiss, 3000);
+    splash.addEventListener('click', () => {
+      clearTimeout(timer);
+      dismiss();
+    });
+  }
+
   /* ==================== BOOTSTRAP ==================== */
 
   async function init() {
@@ -2041,6 +2182,7 @@
     await DB.init();
     await reloadData();
     handleLaunchShortcuts();
+    initSplashScreen(() => maybeShowFirstRunTutorial());
   }
 
   document.addEventListener('DOMContentLoaded', init);
