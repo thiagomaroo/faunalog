@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "dev.workers.tma_martini.snowy_hill_47fb.twa",
+      "sha256_cert_fingerprints": [
+        "77:C4:B4:8E:67:CD:F2:AB:01:95:07:DE:5D:CE:54:84:2C:6A:E1:80:3E:57:91:2C:C6:6D:92:8C:8A:2A:5B:70"
+      ]
+    }
+  }
+]

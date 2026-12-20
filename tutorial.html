@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Guia Rápido — FaunaLog</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --primary: #1b5e43;
+      --primary-soft: #e9f3ee;
+      --bg: #f3efe6;
+      --card: #ffffff;
+      --border: #dfd8ca;
+      --text: #18231e;
+      --muted: #55665e;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 24px 16px 60px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .print-toolbar {
+      max-width: 820px;
+      margin: 0 auto 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: #18231e;
+      color: #fff;
+      padding: 12px 16px;
+      border-radius: 14px;
+    }
+
+    .print-btn {
+      background: #34d399;
+      color: #081810;
+      border: none;
+      padding: 9px 16px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 0.86rem;
+      cursor: pointer;
+    }
+
+    .sheet {
+      max-width: 820px;
+      margin: 0 auto;
+      background: var(--card);
+      border-radius: 18px;
+      border: 1px solid var(--border);
+      padding: 28px 32px;
+      box-shadow: 0 10px 30px rgba(20, 32, 26, 0.08);
+    }
+
+    .sheet-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 16px;
+      margin-bottom: 20px;
+      border-bottom: 2.5px solid var(--primary);
+    }
+
+    .sheet-brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .sheet-brand img {
+      width: 56px;
+      height: 56px;
+      border-radius: 14px;
+    }
+
+    .sheet-brand h1 {
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: 1.6rem;
+      margin: 0;
+      color: var(--primary);
+      line-height: 1.15;
+    }
+
+    .sheet-brand p {
+      margin: 3px 0 0;
+      color: var(--muted);
+      font-size: 0.86rem;
+    }
+
+    .badge {
+      background: var(--primary);
+      color: #fff;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .steps-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .step-card {
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+      background: #fdfcf9;
+    }
+
+    .step-card.full { grid-column: 1 / -1; }
+
+    .step-num {
+      display: inline-block;
+      font-weight: 700;
+      font-size: 0.77rem;
+      color: var(--primary);
+      background: var(--primary-soft);
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 7px;
+    }
+
+    .step-card h2 {
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: 1.05rem;
+      margin: 0 0 6px;
+    }
+
+    .step-card ul {
+      margin: 6px 0 0;
+      padding-left: 18px;
+      color: var(--muted);
+      font-size: 0.84rem;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .sheet-footer {
+      margin-top: 18px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.77rem;
+      color: var(--muted);
+    }
+
+    @page { size: A4; margin: 12mm; }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .print-toolbar { display: none !important; }
+      .sheet { box-shadow: none; border: none; padding: 0; max-width: none; }
+    }
+    @media (max-width: 640px) {
+      .steps-grid { grid-template-columns: 1fr; }
+      .sheet { padding: 18px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="print-toolbar">
+    <span>📄 <strong>Guia Rápido do FaunaLog</strong> — Pronto para PDF ou Impressão</span>
+    <button class="print-btn" onclick="window.print()">🖨️ Salvar em PDF / Imprimir</button>
+  </div>
+
+  <section class="sheet">
+    <header class="sheet-header">
+      <div class="sheet-brand">
+        <img src="assets/icon-192.png" alt="FaunaLog" />
+        <div>
+          <h1>FaunaLog</h1>
+          <p>Seu Diário de Avistamentos de Fauna — no Dia a Dia e em Viagens</p>
+        </div>
+      </div>
+      <span class="badge">🐾 Guia Rápido</span>
+    </header>
+
+    <div class="steps-grid">
+      <div class="step-card">
+        <span class="step-num">1. Registrar</span>
+        <h2>📷 Salve fotos, contexto e GPS</h2>
+        <ul>
+          <li>Toque no botão <strong>+</strong> no centro da barra inferior para criar um novo avistamento.</li>
+          <li>Use <strong>Tirar Foto</strong> (câmera traseira) ou escolha múltiplas fotos da galeria — tudo é comprimido e salvo <strong>offline</strong>.</li>
+          <li>Escolha o contexto em 1 toque (<em>Em casa, Parque, Trilha, Viagem</em>) e toque em <strong>📍 Usar meu GPS</strong>.</li>
+        </ul>
+      </div>
+
+      <div class="step-card">
+        <span class="step-num">2. Identificar</span>
+        <h2>🔍 Guia Visual de Espécies + Wikipédia</h2>
+        <ul>
+          <li>Não reconheceu o animal? Toque em <strong>🔍 Sugerir espécies</strong> para ver fotos reais das espécies observadas na sua região via <strong>iNaturalist</strong>.</li>
+          <li>Ao digitar em <em>Nome Popular</em>, o autocompletar sugere o nome científico e o status <strong>IUCN</strong> automaticamente.</li>
+          <li>Nos detalhes de qualquer animal, toque em <strong>📖 Saiba mais</strong> para ler o resumo da Wikipédia.</li>
+        </ul>
+      </div>
+
+      <div class="step-card">
+        <span class="step-num">3. Organizar</span>
+        <h2>📚 Álbuns, Filtros e Mapa Interativo</h2>
+        <ul>
+          <li>Na aba <strong>Álbuns</strong>, agrupe tanto coleções contínuas (<em>Quintal de Casa</em>) quanto expedições (<em>Pantanal 2026</em>).</li>
+          <li>Use o botão <strong>Filtros</strong> para filtrar por contexto, álbum, raridade ou favoritos.</li>
+          <li>Explore seus registros geograficamente na aba <strong>Mapa</strong> e acompanhe sua <strong>Lista de Vida</strong> em <strong>Resumo</strong>.</li>
+        </ul>
+      </div>
+
+      <div class="step-card">
+        <span class="step-num">4. Personalizar &amp; Proteger</span>
+        <h2>🎨 4 Temas e Backup no Google Drive</h2>
+        <ul>
+          <li>Toque no ícone de <strong>paleta 🎨</strong> no topo para alternar entre <em>Pergaminho</em>, <em>Safari</em>, <em>Botânico</em> e <em>Selva Noturna</em> (modo escuro AMOLED).</li>
+          <li>Toque em <strong>⬇️ → Exportar JSON</strong> para salvar todas as fotos e registros no <strong>Google Drive</strong>, no celular ou enviar para outro aparelho (ou <strong>Exportar CSV</strong> para Excel).</li>
+        </ul>
+      </div>
+
+      <div class="step-card full">
+        <span class="step-num">Dicas Rápidas</span>
+        <h2>⚡ Atalhos úteis</h2>
+        <ul>
+          <li><strong>Botão / gesto Voltar:</strong> fecha fotos ampliadas, modais e volta para a aba anterior sem fechar o app por acidente.</li>
+          <li><strong>Rever o tutorial interativo:</strong> toque em <strong>ⓘ Sobre → 🧭 Ver Tutorial Interativo</strong> sempre que quiser.</li>
+        </ul>
+      </div>
+    </div>
+
+    <footer class="sheet-footer">
+      <span><strong>FaunaLog</strong> · Idealizado por Prof. Thiago Martini Alves (Biólogo · Pós-Grad. Infectologia)</span>
+      <span>Instagram: <strong>@thiago_martini</strong></span>
+    </footer>
+  </section>
+</body>
+</html>
