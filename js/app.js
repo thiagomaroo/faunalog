@@ -29,7 +29,9 @@
       selectedSightings: new Set(),
       tripsMode: false,
       selectedTrips: new Set()
-    }
+    },
+    unseenMedals: new Set(),
+    recentMedals: new Set()
   };
 
   /* ==================== UTILITÁRIOS ==================== */
@@ -73,6 +75,212 @@
       toast.style.transition = 'opacity 200ms, transform 200ms';
       setTimeout(() => toast.remove(), 220);
     }, 2900);
+  }
+
+  /* ==================== CELEBRAÇÃO DE CONQUISTAS ==================== */
+
+  let celebrationQueue = [];
+  let celebrationIndex = 0;
+  let celebrationStats = { unlocked: 0, total: 10 };
+  let confettiAnimId = null;
+
+  function playMedalFanfare() {
+    try {
+      if (navigator.vibrate) {
+        navigator.vibrate([60, 40, 120]);
+      }
+    } catch {
+      // Ignora em dispositivos sem vibração
+    }
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const notes = [523.25, 659.25, 783.99, 1046.5]; // Dó5, Mi5, Sol5, Dó6
+      const now = ctx.currentTime;
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = i === notes.length - 1 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(freq, now + i * 0.095);
+        gain.gain.setValueAtTime(0.0001, now + i * 0.095);
+        gain.gain.exponentialRampToValueAtTime(0.14, now + i * 0.095 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.095 + (i === notes.length - 1 ? 0.55 : 0.28));
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + i * 0.095);
+        osc.stop(now + i * 0.095 + 0.6);
+      });
+      setTimeout(() => {
+        try { ctx.close(); } catch { /* noop */ }
+      }, 1200);
+    } catch {
+      // Ignora se áudio estiver bloqueado
+    }
+  }
+
+  function stopMedalConfetti() {
+    if (confettiAnimId) {
+      cancelAnimationFrame(confettiAnimId);
+      confettiAnimId = null;
+    }
+    const canvas = $('#medal-confetti-canvas');
+    if (canvas) {
+      const ctx = canvas.getContext('2d');
+      if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+  }
+
+  function startMedalConfetti() {
+    stopMedalConfetti();
+    const canvas = $('#medal-confetti-canvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const colors = ['#f59e0b', '#fbbf24', '#10b981', '#34d399', '#f97316', '#38bdf8', '#ec4899', '#fde047'];
+    const particles = Array.from({ length: 80 }, () => {
+      const angle = (Math.random() * Math.PI * 1.4) - Math.PI * 1.2;
+      const speed = 3.5 + Math.random() * 7.5;
+      return {
+        x: w * (0.2 + Math.random() * 0.6),
+        y: h * (0.18 + Math.random() * 0.25),
+        vx: Math.cos(angle) * speed * (Math.random() < 0.5 ? -1 : 1),
+        vy: -3 - Math.random() * 7,
+        size: 6 + Math.random() * 6,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 0.24,
+        alpha: 1,
+        shape: Math.random() < 0.35 ? 'circle' : 'rect'
+      };
+    });
+
+    const startTime = performance.now();
+    function tick(now) {
+      const elapsed = now - startTime;
+      ctx.clearRect(0, 0, w, h);
+      let alive = 0;
+      for (const p of particles) {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.22;
+        p.vx *= 0.992;
+        p.rot += p.vrot;
+        if (elapsed > 2200) {
+          p.alpha = Math.max(0, p.alpha - 0.025);
+        }
+        if (p.alpha > 0 && p.y < h + 30) {
+          alive++;
+          ctx.save();
+          ctx.globalAlpha = p.alpha;
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = p.color;
+          if (p.shape === 'circle') {
+            ctx.beginPath();
+            ctx.arc(0, 0, p.size * 0.45, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillRect(-p.size / 2, -p.size * 0.3, p.size, p.size * 0.6);
+          }
+          ctx.restore();
+        }
+      }
+      if (alive > 0 && elapsed < 4200) {
+        confettiAnimId = requestAnimationFrame(tick);
+      } else {
+        stopMedalConfetti();
+      }
+    }
+    confettiAnimId = requestAnimationFrame(tick);
+  }
+
+  function updateMedalNavBadges() {
+    const count = state.unseenMedals.size;
+    $$('[data-medal-badge]').forEach((el) => {
+      if (count > 0) {
+        el.textContent = count > 9 ? '9+' : String(count);
+        el.classList.remove('hidden');
+      } else {
+        el.textContent = '';
+        el.classList.add('hidden');
+      }
+    });
+  }
+
+  function renderCelebrationStep() {
+    const item = celebrationQueue[celebrationIndex];
+    if (!item) return;
+
+    const emojiEl = $('#medal-celebration-emoji');
+    const titleEl = $('#medal-celebration-title');
+    const descEl = $('#medal-celebration-desc');
+    const queueEl = $('#medal-celebration-queue');
+    const progTextEl = $('#medal-celebration-progress-text');
+    const progFillEl = $('#medal-celebration-fill');
+    const primaryBtn = $('#btn-medal-primary');
+
+    if (emojiEl) {
+      emojiEl.style.animation = 'none';
+      void emojiEl.offsetWidth;
+      emojiEl.style.animation = '';
+      emojiEl.textContent = item.emoji;
+    }
+    if (titleEl) titleEl.textContent = item.title;
+    if (descEl) descEl.textContent = item.desc;
+
+    if (queueEl) {
+      if (celebrationQueue.length > 1) {
+        queueEl.textContent = `${celebrationIndex + 1} de ${celebrationQueue.length}`;
+        queueEl.classList.remove('hidden');
+      } else {
+        queueEl.classList.add('hidden');
+      }
+    }
+
+    const pct = Math.round((celebrationStats.unlocked / Math.max(1, celebrationStats.total)) * 100);
+    if (progTextEl) {
+      progTextEl.textContent = `Você desbloqueou ${celebrationStats.unlocked} de ${celebrationStats.total} conquistas!`;
+    }
+    if (progFillEl) {
+      progFillEl.style.width = `${pct}%`;
+    }
+
+    if (primaryBtn) {
+      const hasMore = celebrationIndex < celebrationQueue.length - 1;
+      primaryBtn.textContent = hasMore
+        ? `Próxima conquista (${celebrationIndex + 2}/${celebrationQueue.length}) →`
+        : '🏆 Ver conquistas';
+    }
+  }
+
+  function triggerMedalCelebration(newlyUnlocked, allItems) {
+    if (!newlyUnlocked || !newlyUnlocked.length) return;
+    newlyUnlocked.forEach((m) => {
+      state.unseenMedals.add(m.id);
+      state.recentMedals.add(m.id);
+    });
+    updateMedalNavBadges();
+
+    celebrationQueue = newlyUnlocked;
+    celebrationIndex = 0;
+    celebrationStats = {
+      unlocked: allItems.filter((a) => a.unlocked).length,
+      total: allItems.length
+    };
+
+    renderCelebrationStep();
+    openModal('modal-medal-celebration');
+    playMedalFanfare();
+    startMedalConfetti();
   }
 
   async function exportFile(content, filename, mimeType, label = 'Backup FaunaLog') {
@@ -252,7 +460,15 @@
     if (viewName === 'sightings') renderSightingsView();
     if (viewName === 'trips') renderTripsView();
     if (viewName === 'map') renderMapView();
-    if (viewName === 'stats') renderStatsView();
+    if (viewName === 'stats') {
+      if (state.unseenMedals.size > 0) {
+        state.unseenMedals.clear();
+        updateMedalNavBadges();
+      }
+      renderStatsView();
+    } else if (prevView === 'stats' && state.recentMedals.size > 0) {
+      state.recentMedals.clear();
+    }
   }
 
   function openModal(id) {
@@ -272,6 +488,9 @@
     const el = document.getElementById(id);
     if (!el || el.classList.contains('hidden')) return;
     el.classList.add('hidden');
+    if (id === 'modal-medal-celebration') {
+      stopMedalConfetti();
+    }
     const idx = openModalStack.indexOf(id);
     if (idx !== -1) openModalStack.splice(idx, 1);
     if (!fromBack) {
@@ -1108,7 +1327,11 @@
 
     const latVal = parseFloat($('#field-lat').value);
     const lngVal = parseFloat($('#field-lng').value);
-    const prevUnlocked = Meta.evaluateAchievements(state.sightings, state.trips).filter((a) => a.unlocked).length;
+    const prevUnlockedIds = new Set(
+      Meta.evaluateAchievements(state.sightings, state.trips)
+        .filter((a) => a.unlocked)
+        .map((a) => a.id)
+    );
 
     const payload = {
       ...(existing || {}),
@@ -1137,9 +1360,10 @@
     await DB.saveSighting(payload);
     closeModal('modal-sighting-form');
     await reloadData();
-    const nowUnlocked = Meta.evaluateAchievements(state.sightings, state.trips).filter((a) => a.unlocked).length;
-    if (nowUnlocked > prevUnlocked) {
-      showToast('🏆 Nova conquista desbloqueada! Veja na aba Resumo!', 'success');
+    const allAchievements = Meta.evaluateAchievements(state.sightings, state.trips);
+    const newlyUnlocked = allAchievements.filter((a) => a.unlocked && !prevUnlockedIds.has(a.id));
+    if (newlyUnlocked.length > 0) {
+      setTimeout(() => triggerMedalCelebration(newlyUnlocked, allAchievements), 160);
     } else {
       showToast(id ? 'Avistamento atualizado!' : 'Avistamento registrado com sucesso!', 'success');
     }
@@ -1304,6 +1528,11 @@
   async function saveTripFromForm(e) {
     e.preventDefault();
     const id = $('#trip-id').value.trim();
+    const prevUnlockedIds = new Set(
+      Meta.evaluateAchievements(state.sightings, state.trips)
+        .filter((a) => a.unlocked)
+        .map((a) => a.id)
+    );
     const payload = {
       id: id || undefined,
       name: $('#trip-name').value.trim(),
@@ -1317,7 +1546,13 @@
     await DB.saveTrip(payload);
     closeModal('modal-trip-form');
     await reloadData();
-    showToast(id ? 'Álbum atualizado!' : 'Álbum criado com sucesso!', 'success');
+    const allAchievements = Meta.evaluateAchievements(state.sightings, state.trips);
+    const newlyUnlocked = allAchievements.filter((a) => a.unlocked && !prevUnlockedIds.has(a.id));
+    if (newlyUnlocked.length > 0) {
+      setTimeout(() => triggerMedalCelebration(newlyUnlocked, allAchievements), 160);
+    } else {
+      showToast(id ? 'Álbum atualizado!' : 'Álbum criado com sucesso!', 'success');
+    }
   }
 
   /* ==================== VIEW: MAPA ==================== */
@@ -1387,8 +1622,11 @@
         <div class="medals-grid">
           ${achievements
             .map(
-              (a) => `
-                <div class="medal-card ${a.unlocked ? 'unlocked' : 'locked'}">
+              (a) => {
+                const isNew = a.unlocked && state.recentMedals.has(a.id);
+                return `
+                <div class="medal-card ${a.unlocked ? 'unlocked' : 'locked'}${isNew ? ' medal-card-new' : ''}">
+                  ${isNew ? '<span class="medal-new-pill">✨ Nova!</span>' : ''}
                   <div class="medal-head">
                     <div class="medal-emoji">${a.emoji}</div>
                     <div>
@@ -1401,7 +1639,8 @@
                     <div class="bar-fill" style="width:${a.pct}%"></div>
                   </div>
                 </div>
-              `
+              `;
+              }
             )
             .join('')}
         </div>
@@ -1851,6 +2090,26 @@
     $('#photo-lightbox').addEventListener('click', (e) => {
       if (e.target === $('#photo-lightbox')) closeLightbox();
     });
+
+    // Celebração de conquistas
+    const btnMedalDismiss = $('#btn-medal-dismiss');
+    const btnMedalPrimary = $('#btn-medal-primary');
+    if (btnMedalDismiss) {
+      btnMedalDismiss.addEventListener('click', () => closeModal('modal-medal-celebration'));
+    }
+    if (btnMedalPrimary) {
+      btnMedalPrimary.addEventListener('click', () => {
+        if (celebrationIndex < celebrationQueue.length - 1) {
+          celebrationIndex++;
+          renderCelebrationStep();
+          playMedalFanfare();
+          startMedalConfetti();
+        } else {
+          closeModal('modal-medal-celebration');
+          switchView('stats');
+        }
+      });
+    }
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
