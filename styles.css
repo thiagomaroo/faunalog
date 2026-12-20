@@ -3344,3 +3344,77 @@ button {
 
 [data-theme="dark"] .ai-conf-alta { color: #4ade80; }
 [data-theme="dark"] .ai-conf-media { color: #fbbf24; }
+
+
+/* ==================== CONQUISTAS DE EXPLORADOR ==================== */
+
+.medals-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+  gap: 12px;
+}
+
+.medal-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  transition: transform var(--transition);
+}
+
+.medal-card.unlocked {
+  background: linear-gradient(145deg, var(--primary-soft), var(--bg-elevated));
+  border-color: var(--primary);
+}
+
+.medal-card.locked {
+  opacity: 0.72;
+}
+
+.medal-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.medal-emoji {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  display: grid;
+  place-items: center;
+  font-size: 1.35rem;
+  flex-shrink: 0;
+}
+
+.medal-card.locked .medal-emoji {
+  filter: grayscale(0.85);
+}
+
+.medal-title {
+  font-weight: 700;
+  font-size: 0.9rem;
+  line-height: 1.2;
+}
+
+.medal-status {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.medal-card.locked .medal-status {
+  color: var(--text-muted);
+}
+
+.medal-desc {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  margin: 0;
+  line-height: 1.35;
+}

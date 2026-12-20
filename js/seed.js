@@ -56,6 +56,46 @@ window.FaunaLog.Meta = {
 
   getAlbumType(id) {
     return this.albumTypes.find(t => t.id === id) || this.albumTypes[4];
+  },
+
+  evaluateAchievements(sightings, trips) {
+    const list = sightings || [];
+    const albums = trips || [];
+    const uniqueByCat = (catId) =>
+      new Set(
+        list
+          .filter((s) => s.category === catId)
+          .map((s) => ((s.scientificName || s.name || '').trim().toLowerCase()))
+          .filter(Boolean)
+      ).size;
+
+    const totalPhotos = list.reduce((acc, s) => acc + ((s.photos && s.photos.length) || 0), 0);
+    const smallFauna = list.filter((s) => ['inseto', 'reptil', 'anfibio'].includes(s.category)).length;
+    const marine = list.filter((s) => s.category === 'marinho').length;
+    const withGPS = list.filter(
+      (s) => typeof s.lat === 'number' && !isNaN(s.lat) && typeof s.lng === 'number' && !isNaN(s.lng)
+    ).length;
+    const rareOrEpic = list.filter((s) => s.rarity === 'raro' || s.rarity === 'epico').length;
+    const threatened = list.filter((s) => ['VU', 'EN', 'CR'].includes(s.conservation)).length;
+
+    const defs = [
+      { id: 'first', emoji: '🌱', title: 'Primeiro Avistamento', desc: 'Salvar o primeiro animal no seu diário', current: list.length, target: 1 },
+      { id: 'birds', emoji: '🦜', title: 'Observador de Aves', desc: 'Registrar 3 espécies diferentes de aves', current: uniqueByCat('ave'), target: 3 },
+      { id: 'mammals', emoji: '🐆', title: 'Rastreador de Mamíferos', desc: 'Registrar 2 espécies diferentes de mamíferos', current: uniqueByCat('mamifero'), target: 2 },
+      { id: 'small', emoji: '🦋', title: 'Olho nos Detalhes', desc: 'Observar um inseto, réptil ou anfíbio', current: smallFauna, target: 1 },
+      { id: 'marine', emoji: '🐋', title: 'Vida nas Águas', desc: 'Registrar um animal marinho ou peixe', current: marine, target: 1 },
+      { id: 'photo', emoji: '📸', title: 'Fotógrafo de Campo', desc: 'Guardar 5 ou mais fotos no diário', current: totalPhotos, target: 5 },
+      { id: 'traveler', emoji: '🧭', title: 'Viajante Naturalista', desc: 'Criar 2 ou mais álbuns ou expedições', current: albums.length, target: 2 },
+      { id: 'cartographer', emoji: '🗺️', title: 'Cartógrafo da Fauna', desc: 'Mapear 5 avistamentos com GPS', current: withGPS, target: 5 },
+      { id: 'epic', emoji: '✨', title: 'Encontro Inesquecível', desc: 'Registrar um animal Raro ou Épico', current: rareOrEpic, target: 1 },
+      { id: 'guardian', emoji: '🛡️', title: 'Guardião da Biodiversidade', desc: 'Registrar uma espécie ameaçada (VU, EN ou CR)', current: threatened, target: 1 }
+    ];
+
+    return defs.map((a) => ({
+      ...a,
+      unlocked: a.current >= a.target,
+      pct: Math.min(100, Math.round((a.current / a.target) * 100))
+    }));
   }
 };
 

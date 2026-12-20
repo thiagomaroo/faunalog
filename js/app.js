@@ -1108,6 +1108,7 @@
 
     const latVal = parseFloat($('#field-lat').value);
     const lngVal = parseFloat($('#field-lng').value);
+    const prevUnlocked = Meta.evaluateAchievements(state.sightings, state.trips).filter((a) => a.unlocked).length;
 
     const payload = {
       ...(existing || {}),
@@ -1136,7 +1137,12 @@
     await DB.saveSighting(payload);
     closeModal('modal-sighting-form');
     await reloadData();
-    showToast(id ? 'Avistamento atualizado!' : 'Avistamento registrado com sucesso!', 'success');
+    const nowUnlocked = Meta.evaluateAchievements(state.sightings, state.trips).filter((a) => a.unlocked).length;
+    if (nowUnlocked > prevUnlocked) {
+      showToast('🏆 Nova conquista desbloqueada! Veja na aba Resumo!', 'success');
+    } else {
+      showToast(id ? 'Avistamento atualizado!' : 'Avistamento registrado com sucesso!', 'success');
+    }
   }
 
   /* ==================== VIEW: ÁLBUNS & COLEÇÕES ==================== */
@@ -1372,15 +1378,38 @@
   function renderStatsView() {
     const dash = $('#stats-dashboard');
     const total = state.sightings.length;
+    const achievements = Meta.evaluateAchievements(state.sightings, state.trips);
+    const unlockedCount = achievements.filter((a) => a.unlocked).length;
+
+    const achievementsHTML = `
+      <div class="stats-card col-12">
+        <h3>🏆 Conquistas de Explorador (${unlockedCount} de ${achievements.length} desbloqueadas)</h3>
+        <div class="medals-grid">
+          ${achievements
+            .map(
+              (a) => `
+                <div class="medal-card ${a.unlocked ? 'unlocked' : 'locked'}">
+                  <div class="medal-head">
+                    <div class="medal-emoji">${a.emoji}</div>
+                    <div>
+                      <div class="medal-title">${escapeHTML(a.title)}</div>
+                      <div class="medal-status">${a.unlocked ? '✓ Desbloqueada!' : `${a.current} / ${a.target}`}</div>
+                    </div>
+                  </div>
+                  <p class="medal-desc">${escapeHTML(a.desc)}</p>
+                  <div class="bar-track">
+                    <div class="bar-fill" style="width:${a.pct}%"></div>
+                  </div>
+                </div>
+              `
+            )
+            .join('')}
+        </div>
+      </div>
+    `;
 
     if (!total) {
-      dash.innerHTML = `
-        <div class="empty-state" style="grid-column:span 12">
-          <div class="empty-illustration">📊</div>
-          <h3>Ainda sem estatísticas</h3>
-          <p>Registre alguns avistamentos para visualizar gráficos por grupo taxonômico, raridade e sua Lista de Vida.</p>
-        </div>
-      `;
+      dash.innerHTML = achievementsHTML;
       return;
     }
 
@@ -1458,6 +1487,8 @@
     );
 
     dash.innerHTML = `
+      ${achievementsHTML}
+
       <div class="stats-card col-4">
         <h3>Resumo Geral</h3>
         <div class="bar-list">
