@@ -1,6 +1,6 @@
 /* =========================================================
-   Configura permissões (Câmera e GPS) e cores do tema Android
-   após `npx cap add android`
+   Configura permissões (Câmera e GPS), cores do tema Android,
+   versionCode automático e assinatura Release fixa no Gradle
    ========================================================= */
 
 const fs = require('fs');
@@ -9,7 +9,10 @@ const path = require('path');
 const rootDir = path.resolve(__dirname, '..');
 const manifestPath = path.join(rootDir, 'android', 'app', 'src', 'main', 'AndroidManifest.xml');
 const colorsPath = path.join(rootDir, 'android', 'app', 'src', 'main', 'res', 'values', 'colors.xml');
+const buildGradlePath = path.join(rootDir, 'android', 'app', 'build.gradle');
+const keystorePath = path.join(rootDir, 'android', 'app', 'release-keystore.p12');
 
+// 1. Permissões de Câmera e GPS
 if (fs.existsSync(manifestPath)) {
   let manifest = fs.readFileSync(manifestPath, 'utf8');
 
@@ -29,13 +32,11 @@ if (fs.existsSync(manifestPath)) {
       `${missingPerms.join('\n')}\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n    <uses-feature android:name="android.hardware.location.gps" android:required="false" />\n</manifest>`
     );
     fs.writeFileSync(manifestPath, manifest, 'utf8');
-    console.log('[configure-android] Permissões de câmera e GPS adicionadas ao AndroidManifest.xml');
+    console.log('[configure-android] Permissões de câmera e GPS adicionadas.');
   }
-} else {
-  console.warn('[configure-android] AndroidManifest.xml não encontrado em:', manifestPath);
 }
 
-// Garante cores esmeralda FaunaLog na barra de status / tema Android
+// 2. Cores do tema Android
 fs.mkdirSync(path.dirname(colorsPath), { recursive: true });
 const colorsXml = `<?xml version="1.0" encoding="utf-8"?>
 <resources>
@@ -45,4 +46,44 @@ const colorsXml = `<?xml version="1.0" encoding="utf-8"?>
 </resources>
 `;
 fs.writeFileSync(colorsPath, colorsXml, 'utf8');
-console.log('[configure-android] Cores do tema Android atualizadas (#1B5E43)');
+console.log('[configure-android] Cores do tema atualizadas (#1B5E43).');
+
+// 3. versionCode automático + assinatura Release fixa (se keystore presente)
+if (fs.existsSync(buildGradlePath)) {
+  let gradle = fs.readFileSync(buildGradlePath, 'utf8');
+
+  const verCode = parseInt(process.env.APP_VERSION_CODE || '', 10);
+  const verName = (process.env.APP_VERSION_NAME || '').trim();
+
+  if (!isNaN(verCode) && verCode > 0) {
+    gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${verCode}`);
+    console.log(`[configure-android] versionCode definido para ${verCode}`);
+  }
+  if (verName) {
+    gradle = gradle.replace(/versionName\s+"[^"]+"/, `versionName "${verName}"`);
+    console.log(`[configure-android] versionName definido para ${verName}`);
+  }
+
+  if (fs.existsSync(keystorePath) && !gradle.includes('signingConfigs')) {
+    const signingBlock = `
+    signingConfigs {
+        release {
+            storeFile file("release-keystore.p12")
+            storeType "PKCS12"
+            storePassword System.getenv("KEYSTORE_PASSWORD")
+            keyAlias System.getenv("KEY_ALIAS")
+            keyPassword System.getenv("KEY_PASSWORD")
+        }
+    }
+    buildTypes {`;
+
+    gradle = gradle.replace(/buildTypes\s*\{/, signingBlock.trim());
+    gradle = gradle.replace(
+      /release\s*\{/,
+      'release {\n            signingConfig signingConfigs.release'
+    );
+    console.log('[configure-android] Assinatura Release fixa (PKCS12) configurada no build.gradle!');
+  }
+
+  fs.writeFileSync(buildGradlePath, gradle, 'utf8');
+}
