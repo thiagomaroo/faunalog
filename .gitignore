@@ -8,5 +8,6 @@ dist/
 *.apk
 *.aab
 divulgacao/
+chaveiro-3d/
 .DS_Store
 Thumbs.db

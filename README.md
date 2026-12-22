@@ -18,7 +18,11 @@
 
 <p align="center">
   <a href="https://github.com/thiagomaroo/faunalog/releases/latest">
-    <img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20BAIXAR%20FAUNALOG%20(ANDROID%20APK)-1B5E43?style=for-the-badge" alt="Baixar FaunaLog APK" height="44" />
+    <img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20BAIXAR%20ANDROID%20(APK)-1B5E43?style=for-the-badge" alt="Baixar FaunaLog APK" height="44" />
+  </a>
+  &nbsp;
+  <a href="https://thiagomaroo.github.io/faunalog/">
+    <img src="https://img.shields.io/badge/%F0%9F%8D%8E%20ABRIR%20NO%20iPHONE%20%2F%20iPAD%20%2F%20WEB-144933?style=for-the-badge" alt="Abrir FaunaLog no iPhone, iPad ou Web" height="44" />
   </a>
 </p>
 
@@ -54,6 +58,12 @@ Como o FaunaLog é um projeto independente distribuído diretamente pelo GitHub 
 
 > 🔒 **Atualizações preservam 100% dos seus dados!**
 > O FaunaLog utiliza **assinatura criptográfica fixa definitiva (válida por 25 anos)** e versionamento automático. Sempre que sair uma novidade, basta baixar o novo `FaunaLog.apk` e tocar em **Atualizar** — todas as suas fotos, avistamentos, álbuns e conquistas permanecem intactos.
+
+### 🍎 Como Instalar no iPhone / iPad (iOS — 100% Gratuito, sem App Store)
+1. Abra o link oficial no navegador **Safari**: 👉 **[https://thiagomaroo.github.io/faunalog/](https://thiagomaroo.github.io/faunalog/)**
+2. Toque no botão **Compartilhar** (ícone de quadrado com seta para cima `⬆️`) na barra inferior do Safari.
+3. Toque em **"Adicionar à Tela de Início"** (`➕`) → **Adicionar**.
+   - Pronto! O ícone do **FaunaLog** aparece na tela do iPhone em **tela cheia**, funciona **100% offline** e atualiza sozinho! *(Também funciona em qualquer computador Windows/Mac/Chromebook.)*
 
 ---
 

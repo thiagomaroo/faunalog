@@ -2,8 +2,8 @@
    FaunaLog — Service Worker (Suporte Offline Completo PWA)
    ========================================================= */
 
-const CACHE_NAME = 'faunalog-shell-v19';
-const RUNTIME_CACHE = 'faunalog-runtime-v19';
+const CACHE_NAME = 'faunalog-shell-v20';
+const RUNTIME_CACHE = 'faunalog-runtime-v20';
 
 const APP_SHELL = [
   './',
@@ -69,18 +69,20 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Arquivos locais do app: Cache First com atualização em segundo plano
+  // Arquivos locais do app: Stale-While-Revalidate (carrega instantâneo offline e atualiza em segundo plano no iOS/Web!)
   if (url.origin === self.location.origin) {
     event.respondWith(
       caches.match(req).then((cached) => {
-        if (cached) return cached;
-        return fetch(req).then((res) => {
-          if (res && res.status === 200) {
-            const clone = res.clone();
-            caches.open(RUNTIME_CACHE).then((c) => c.put(req, clone));
-          }
-          return res;
-        });
+        const netFetch = fetch(req)
+          .then((res) => {
+            if (res && res.status === 200) {
+              const clone = res.clone();
+              caches.open(RUNTIME_CACHE).then((c) => c.put(req, clone));
+            }
+            return res;
+          })
+          .catch(() => cached);
+        return cached || netFetch;
       })
     );
     return;

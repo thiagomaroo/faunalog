@@ -6,16 +6,18 @@
   <title>FaunaLog — Diário de Avistamentos</title>
   <meta name="description" content="Cadastre, organize e explore todos os animais que você avistou no dia a dia ou em viagens com fotos, mapa interativo e estatísticas." />
 
-  <!-- PWA / Android App -->
+  <!-- PWA / Android & iOS (iPhone / iPad) -->
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#1b5e43" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#0f1613" media="(prefers-color-scheme: dark)" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="FaunaLog" />
+  <meta name="format-detection" content="telephone=no" />
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png" />
-  <link rel="apple-touch-icon" href="assets/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="512x512" href="assets/icon-512.png" />
 
   <!-- Tipografia editorial + UI -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -795,6 +797,50 @@
           <button type="button" class="btn btn-secondary btn-sm" id="btn-tutorial-prev">← Anterior</button>
           <button type="button" class="btn btn-primary btn-sm" id="btn-tutorial-next">Próximo →</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Instalar no iPhone / iPad (iOS Safari) -->
+  <div class="modal-backdrop hidden" id="modal-ios-install" role="dialog" aria-modal="true" aria-labelledby="ios-install-title">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <div>
+          <h2 id="ios-install-title">🍎 Instalar no iPhone / iPad</h2>
+          <p class="modal-subtitle">Use em tela cheia e 100% offline, igual a um app da App Store</p>
+        </div>
+        <button class="icon-btn" data-close="modal-ios-install" aria-label="Fechar">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="ios-browser-warn hidden" id="ios-safari-warning">
+          <strong>⚠️ Abra este link no Safari:</strong> no iPhone, a opção "Adicionar à Tela de Início" aparece somente no navegador <strong>Safari</strong> (toque nos 3 pontinhos ou no ícone de bússola para abrir no Safari).
+        </div>
+        <ol class="ios-install-steps">
+          <li>
+            <span class="ios-step-icon" aria-hidden="true">⬆️</span>
+            <div>
+              <strong>Toque em Compartilhar</strong>
+              <p>Toque no ícone de <em>quadrado com seta para cima</em> na barra inferior do Safari.</p>
+            </div>
+          </li>
+          <li>
+            <span class="ios-step-icon" aria-hidden="true">➕</span>
+            <div>
+              <strong>Adicionar à Tela de Início</strong>
+              <p>Role as opções para baixo, toque em <strong>"Adicionar à Tela de Início"</strong> e confirme em <strong>Adicionar</strong>.</p>
+            </div>
+          </li>
+          <li>
+            <span class="ios-step-icon" aria-hidden="true">🦜</span>
+            <div>
+              <strong>Pronto!</strong>
+              <p>O ícone oficial do <strong>FaunaLog</strong> aparecerá na tela do seu iPhone e funcionará até sem internet na trilha!</p>
+            </div>
+          </li>
+        </ol>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close="modal-ios-install" style="width:100%;justify-content:center">Entendi!</button>
       </div>
     </div>
   </div>

@@ -329,8 +329,24 @@
       }
     }
 
-    // 2. Navegador Web / PWA
+    // 2. Navegador Web / PWA (iPhone/iPad usa folha nativa de compartilhamento quando disponível!)
     const blob = new Blob([content], { type: mimeType });
+    try {
+      if (typeof File === 'function' && navigator.share && navigator.canShare) {
+        const shareFile = new File([blob], filename, { type: mimeType });
+        if (navigator.canShare({ files: [shareFile] })) {
+          await navigator.share({
+            title: label,
+            text: `Arquivo de backup do FaunaLog (${filename})`,
+            files: [shareFile]
+          });
+          return 'shared';
+        }
+      }
+    } catch (err) {
+      if (err && err.name === 'AbortError') return 'cancelled';
+    }
+
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -2757,8 +2773,22 @@
       });
     }
 
-    // Prompt nativo de instalação no Android Chrome
+    // Prompt nativo de instalação (Android Chrome + guia iOS Safari)
     const installBtn = $('#btn-install-app');
+    const ua = navigator.userAgent || '';
+    const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    const isIOSSafari = isIOS && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|Instagram|FBAN|FBAV/i.test(ua);
+
+    if (isIOS && !isStandalone && !isNativeCapacitor() && installBtn) {
+      installBtn.classList.remove('hidden');
+      const labelSpan = installBtn.querySelector('span:last-child');
+      if (labelSpan) labelSpan.textContent = 'Instalar iOS';
+      installBtn.title = 'Instalar FaunaLog na Tela de Início do iPhone/iPad';
+      const safariWarn = $('#ios-safari-warning');
+      if (safariWarn) safariWarn.classList.toggle('hidden', isIOSSafari);
+    }
+
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       deferredInstallPrompt = e;
@@ -2766,6 +2796,10 @@
     });
 
     installBtn.addEventListener('click', async () => {
+      if (isIOS && !deferredInstallPrompt) {
+        openModal('modal-ios-install');
+        return;
+      }
       if (!deferredInstallPrompt) return;
       deferredInstallPrompt.prompt();
       const { outcome } = await deferredInstallPrompt.userChoice;
